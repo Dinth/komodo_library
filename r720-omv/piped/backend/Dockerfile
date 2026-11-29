@@ -43,6 +43,20 @@ RUN set -eu; \
     grep -q "com.github.TeamNewPipe:nanojson:${nj}'" build.gradle; \
     echo "$(date -u +%Y%m%d)-master-npe${npe#v}" > VERSION; \
     echo "Building Piped-Backend master with NewPipeExtractor ${npe}, nanojson ${nj}"
+# Extractor 0.27 API changes Piped master hasn't adopted (same source edits as
+# Piped-Backend PR #895): Description became a record, and PoTokenProvider lost
+# three methods. Each edit matches nothing once upstream has made it; drop this
+# step then. The compile below is the check that nothing was missed.
+RUN set -eu; \
+    cd src/main/java/me/kavin/piped; \
+    sed -i \
+      -e 's/getDescription()\.getContent()/getDescription().content()/g' \
+      -e 's/metaInfoItem\.getContent()\.getContent()/metaInfoItem.getContent().content()/g' \
+      -e 's/Description::getContent/Description::content/g' \
+      utils/CollectionUtils.java server/handlers/PlaylistHandlers.java server/handlers/StreamHandlers.java; \
+    sed -i -zE \
+      's/\n[[:space:]]*@Override[[:space:]]+public @Nullable PoTokenResult get(WebEmbed|Android|Ios)ClientPoToken\(String videoId\) \{[[:space:]]+return null;[[:space:]]+\}//g' \
+      utils/BgPoTokenProvider.java
 RUN --mount=type=cache,target=/root/.gradle/caches/ \
     ./gradlew --no-daemon shadowJar
 
