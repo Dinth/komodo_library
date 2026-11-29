@@ -165,7 +165,7 @@ webhook_enabled = false
 # the previous image running; failure_alert reports it.
 #
 # The gateway spawns a fresh MCP container from the current :latest for every
-# session; mcp-gateway is redeployed only to move its prune guards along. That
+# session; only its prune guards are redeployed, to move them along. That
 # redeploy MUST follow every MCP build that succeeded: Komodo's auto_prune (on
 # for r720-omv) deletes every image no container uses, so a freshly built
 # :latest that no guard adopts is gone by the next prune, and the gateway can
@@ -193,9 +193,11 @@ schedule_enabled = true
 schedule_alert = false
 failure_alert = true
 
-# Each "Redeploy MCP prune guards" stage re-points the *-guard containers at
-# the new MCP images; the gateway itself is digest-pinned, so compose leaves
-# it running untouched. Third-party mitmproxy-mcp goes last of the three.
+# Each "Redeploy *-guard" stage re-points one guard at its new image and must
+# name that service. Deploying the whole stack needs all three images to exist,
+# so one missing :latest fails the FIRST guard stage, before the build that
+# would recreate it: mitmproxy-mcp's tag was pruned after 2026-11-08 and every
+# run from 11-15 to 11-29 died there. Third-party mitmproxy-mcp goes last.
 [[procedure.config.stage]]
 name = "Build mcpmqtt"
 executions = [
@@ -203,9 +205,9 @@ executions = [
 ]
 
 [[procedure.config.stage]]
-name = "Redeploy MCP prune guards (mcpmqtt)"
+name = "Redeploy mcpmqtt-guard"
 executions = [
-  { execution.type = "DeployStack", execution.params.stack = "mcp-gateway" },
+  { execution.type = "DeployStack", execution.params.stack = "mcp-gateway", execution.params.services = ["mcpmqtt-guard"] },
 ]
 
 [[procedure.config.stage]]
@@ -215,9 +217,9 @@ executions = [
 ]
 
 [[procedure.config.stage]]
-name = "Redeploy MCP prune guards (homebox-mcp)"
+name = "Redeploy homebox-mcp-guard"
 executions = [
-  { execution.type = "DeployStack", execution.params.stack = "mcp-gateway" },
+  { execution.type = "DeployStack", execution.params.stack = "mcp-gateway", execution.params.services = ["homebox-mcp-guard"] },
 ]
 
 [[procedure.config.stage]]
@@ -227,9 +229,9 @@ executions = [
 ]
 
 [[procedure.config.stage]]
-name = "Redeploy MCP prune guards (mitmproxy-mcp)"
+name = "Redeploy mitmproxy-mcp-guard"
 executions = [
-  { execution.type = "DeployStack", execution.params.stack = "mcp-gateway" },
+  { execution.type = "DeployStack", execution.params.stack = "mcp-gateway", execution.params.services = ["mitmproxy-mcp-guard"] },
 ]
 
 [[procedure.config.stage]]
