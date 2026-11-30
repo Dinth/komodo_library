@@ -11,7 +11,7 @@ x-versions:
   bazarr: &bazarr-version "lscr.io/linuxserver/bazarr:1.6.2"
   # Bumping this tag requires re-diffing whisper/faster_whisper_engine.py
   # against the new image (patched copy is bind-mounted over upstream's).
-  whisper: &whisper-version "onerahmet/openai-whisper-asr-webservice:v1.10.0-gpu"
+  whisper: &whisper-version "onerahmet/openai-whisper-asr-webservice:v2.0.0-gpu"
   lidarr: &lidarr-version "lscr.io/linuxserver/lidarr:3.1.6"
   iplayarr: &iplayarr-version "nikorag/iplayarr:v1.0.3"
   cleanuparr: &cleanuparr-version "ghcr.io/cleanuparr/cleanuparr:2.11.2"
@@ -548,7 +548,7 @@ services:
       - no-new-privileges:true
     environment:
       TZ: "${TZ}"
-      # faster_whisper, with VAD/word timestamps forced on by the patched engine
+      # faster_whisper, with word timestamps forced on by the patched engine
       # file mounted below (Bazarr can't request them). whisperx was tried on
       # 2026-09-13 and reverted: pyannote VAD kept sung intros as speech and
       # its alignment crammed whole paragraphs into few-second cues, on top of
@@ -572,6 +572,10 @@ services:
       # keeps its CUDA context and allocator pool, measured 2026-10-04 at
       # ~2.4G held by an idle process that had unloaded the model hours before.
       MODEL_IDLE_TIMEOUT: "300"
+      # Silero VAD as the default for every request (Bazarr can't ask for it):
+      # drops music/non-speech before decoding. It also applies to
+      # /detect-language, which then samples speech instead of leading silence.
+      ASR_VAD_FILTER: "true"
       NVIDIA_DRIVER_CAPABILITIES: "compute,utility"
       # T4 (GPU 0), moved off the Quadro 2026-10-04. Because of the ~2.4G that
       # is never released (above), sharing the Quadro left too little for
@@ -601,11 +605,12 @@ services:
               capabilities: [compute,utility]
     volumes:
       - /opt/docker/mediarr/whisper_models:/models
-      # Forces vad_filter, word_timestamps and hallucination_silence_threshold
-      # on every request (Bazarr only sends task/language/output; stock settings
-      # invent dialogue over music and drift cue timings), guards find_alignment
-      # (upstream PR #1460) and splits long cues on word timings. Pinned to
-      # v1.10.0; re-diff on bump.
+      # Forces word_timestamps and hallucination_silence_threshold on every
+      # request (Bazarr only sends task/language/output; stock settings invent
+      # dialogue over music and drift cue timings), guards find_alignment
+      # (upstream PR #1460), splits long cues on word timings, works around
+      # v2.0.0's "well -known" word spacing and primes long English output with
+      # a punctuated prompt. Pinned to v2.0.0; re-diff on bump.
       - ./whisper/faster_whisper_engine.py:/app/app/asr_models/faster_whisper_engine.py:ro
     networks:
       - mediarr
@@ -614,17 +619,15 @@ services:
       # live on the openwebui network.
       - openwebui
     healthcheck:
-      # TCP connect, not HTTP: v1.10.0's async /asr and /detect-language call
-      # the blocking transcribe() inline (app/webservice.py:56,91), so the
-      # event loop answers nothing for the minutes each job takes and an HTTP
-      # probe flaps unhealthy (and piles up) while Bazarr queues work. The
-      # kernel listen backlog still accepts, so this catches a dead process,
-      # not a wedged loop. No autoheal label: a restart kills the transcription.
-      test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('127.0.0.1', 9000), 5).close()"]
+      # /health answers during a transcription (v2 runs jobs in a thread pool)
+      # and returns 503 until the model has loaded, so this catches a wedged
+      # server, not only a dead process. No autoheal label: a restart kills
+      # the transcription.
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9000/health', timeout=8)"]
       interval: 30s
       timeout: 10s
-      # Generous: a cold start can be pulling ~3G of weights before the service
-      # answers anything.
+      # Generous: /health is 503 until the model is loaded, and a cold start
+      # can be pulling ~3G of weights first.
       start_period: 600s
       retries: 5
     logging:
@@ -636,7 +639,7 @@ services:
       wud.watch: "true"
       # An update here is NOT a blind bump: re-diff the bind-mounted
       # whisper/faster_whisper_engine.py against the new tag first.
-      # Tags are published in pairs (v1.10.0 and v1.10.0-gpu); this must only
+      # Tags are published in pairs (v2.0.0 and v2.0.0-gpu); this must only
       # ever match the GPU build.
       wud.tag.include: '^v?\d+\.\d+\.\d+-gpu$$'
       wud.link.changelog: 'https://github.com/ahmetoner/whisper-asr-webservice/releases/tag/v$${major}.$${minor}.$${patch}'

@@ -1,59 +1,71 @@
 # Patched copy of app/asr_models/faster_whisper_engine.py from
-# onerahmet/openai-whisper-asr-webservice v1.10.0, bind-mounted over the stock
+# onerahmet/openai-whisper-asr-webservice v2.0.0, bind-mounted over the stock
 # file by r720-omv/mediarr/compose.yaml.
 #
 # Bazarr's whisperai provider only ever sends task/language/output/encode, and
-# the webservice has no env to change transcription defaults. Stock settings
-# (no VAD, segment-level timestamps, conditioning on previous text) invented
-# dialogue over music-only stretches and drifted cue timings by seconds.
-#
-# Two changes:
-# 1. Forced options in transcribe():
-#      vad_filter=True                      Silero VAD (bundled) drops non-speech
-#      word_timestamps=True                 cue start/end snapped to spoken words
-#      hallucination_silence_threshold=2.0  skip text invented over >2s of silence
+# not every transcription default has an env in v2. Stock settings invented
+# dialogue over music-only stretches and drifted cue timings by seconds. VAD is
+# ASR_VAD_FILTER=true in the compose file; the rest lives here. Local changes
+# are marked "PATCH":
+# 1. word_timestamps=True (cue start/end snapped to spoken words) and
+#    hallucination_silence_threshold=2.0 (skip text invented over >2s of
+#    silence) on every request.
 #    condition_on_previous_text is deliberately left at its default (True).
 #    Forcing it False (2026-09-13, 009-1 S01) stopped Whisper carrying
 #    punctuation/case between windows: 30-44% of cues came out as lowercase,
-#    unpunctuated 10s run-ons mixing speakers. VAD + the silence threshold are
-#    what curb looping hallucinations here.
+#    unpunctuated 10s run-ons mixing speakers.
 # 2. WhisperModel.find_alignment is replaced with faster-whisper 1.2.1's own
 #    implementation plus the empty-alignment guard from upstream PR #1460
-#    (https://github.com/SYSTRAN/faster-whisper/pull/1460). Without it,
-#    word_timestamps 500s on some episodes with "IndexError: boolean index did
-#    not match indexed array" at time_indices[jumps]. Remove once the image
-#    ships a faster-whisper release containing #1460.
-# 3. Long segments are split into word-timed sub-cues before writing. WriteSRT
-#    in app/utils.py emits one cue per segment and ignores word timings, so a
-#    passage Whisper leaves unpunctuated became a 10s wall of text. Cues now
-#    break after sentence punctuation, on a >=1s pause between words, or before
-#    84 chars / 7s. Segments without word timings are left as they are.
-# 4. A punctuated initial_prompt is used when the request has none. With
-#    condition_on_previous_text on, Whisper keeps whatever style the first
-#    window has: 009-1 S01E06 came out 20% unpunctuated on one run and 100%
-#    lowercase with no punctuation on the next, same settings. Priming the
-#    first window with normal sentence punctuation is the standard remedy.
+#    (https://github.com/SYSTRAN/faster-whisper/pull/1460, merged 2026-10-05,
+#    unreleased). Without it, word_timestamps 500s on some episodes with
+#    "IndexError: boolean index did not match indexed array" at
+#    time_indices[jumps]. Remove once the image ships a release containing it.
+# 3. Long segments are split into word-timed sub-cues: a passage Whisper leaves
+#    unpunctuated is otherwise a 10s wall of text. Cues break after sentence
+#    punctuation, on a >=1s pause between words, or before 84 chars / 7s.
+# 4. words are dropped from the segments after splitting, unless the request
+#    asked for them. v2.0.0's app/results.py puts a space before every word
+#    that does not start with one and its SRT writer rebuilds the cue text from
+#    words, giving "well -known", "9 -1 -1", "$1 ,000 .50", "Biało -czerwona".
+#    Without words the writer uses the segment text, which is correct.
+# 5. A punctuated initial_prompt is used when the request has none, ONLY for
+#    long audio with English output. With condition_on_previous_text on,
+#    Whisper keeps whatever style the first window has: 009-1 S01E06 came out
+#    20% unpunctuated on one run and 100% lowercase with no punctuation on the
+#    next, same settings.
+#    Not for short audio or other languages (measured 2026-11-29): on a 10s
+#    Polish clip an English or Polish prompt was written INSTEAD of the speech
+#    ("Dzień dobry." / "Zaczynajmy."), i.e. a lost voice note, and a Polish
+#    prompt took a 15min episode from 5-6% to 17% unpunctuated cues. Callers
+#    that send no language (ZeroClaw, Open WebUI) therefore get no prompt.
+# 6. The same prompt is put back on a window that has no context because the
+#    previous one was decoded at a high fallback temperature. faster-whisper
+#    then drops ALL context, the prompt included, and one unprimed window can
+#    turn the rest of the episode lowercase and unpunctuated (009-1 S01E07 at
+#    4:58: 1 of 5 kept runs, 85% of cues). Tried instead, same episode:
+#    ASR_PROMPT_RESET_ON_TEMPERATURE=0.3 (more resets, still collapsed), 1.0
+#    (no resets, hallucination loop in 1 of 6), hotwords on every window
+#    (stable punctuation but invented lines).
 #
-# This file is tied to v1.10.0 (faster-whisper 1.2.1). On an image bump,
-# re-diff both the engine file and find_alignment before deploying.
+# Tied to v2.0.0 (faster-whisper 1.2.1). On an image bump, re-diff this file
+# and find_alignment before deploying.
 
-import time
-from io import StringIO
-from threading import Thread
-from typing import BinaryIO, Union
+import logging
+from dataclasses import replace
+from typing import Union
 
-import whisper
-from faster_whisper import WhisperModel
+import faster_whisper.transcribe as _fw_transcribe
+import numpy as np
+from faster_whisper import BatchedInferencePipeline, WhisperModel
+from faster_whisper.vad import VadOptions
 
 from app.asr_models.asr_model import ASRModel
 from app.config import CONFIG
-from app.utils import ResultWriter, WriteJSON, WriteSRT, WriteTSV, WriteTXT, WriteVTT
 
-import numpy as np
-import faster_whisper.transcribe as _fw_transcribe
+logger = logging.getLogger(__name__)
 
 
-# faster-whisper 1.2.1 find_alignment + PR #1460 guard (see header).
+# PATCH 2: faster-whisper 1.2.1 find_alignment + PR #1460 guard (see header).
 def _find_alignment_guarded(
     self,
     tokenizer,
@@ -134,69 +146,88 @@ def _find_alignment_guarded(
 _fw_transcribe.WhisperModel.find_alignment = _find_alignment_guarded
 
 
-from dataclasses import replace
-
-# Primes Whisper's first window with normal sentence punctuation (header item 4).
+# PATCH 5: primes Whisper's first window with normal sentence punctuation.
 DEFAULT_INITIAL_PROMPT = "Hello. Welcome back, everyone! Let's begin."
+PROMPT_MIN_SECONDS = 120
 
-# Readable-subtitle limits: two 42-char lines, ~7s on screen, break on a real pause.
+# PATCH 6: re-prime windows left without context by a temperature reset. The
+# model runs one request at a time (model_lock), so an attribute is safe.
+_get_prompt = WhisperModel.get_prompt
+
+
+def _get_prompt_reprimed(self, tokenizer, previous_tokens, *args, **kwargs):
+    text = getattr(self, "reprime_prompt", None)
+    if not previous_tokens and text:
+        previous_tokens = tokenizer.encode(" " + text.strip())
+    return _get_prompt(self, tokenizer, previous_tokens, *args, **kwargs)
+
+
+WhisperModel.get_prompt = _get_prompt_reprimed
+
+# PATCH 3: readable-subtitle limits: two 42-char lines, ~7s on screen, break on a real pause.
 CUE_MAX_CHARS = 84
 CUE_MAX_SECONDS = 7.0
 CUE_PAUSE_SECONDS = 1.0
 CUE_MIN_CHARS_AT_SENTENCE_END = 15
 
 
-def _split_long_segments(segments):
-    """Split segments that are too long to read into word-timed sub-cues (see header)."""
-    out = []
-    for seg in segments:
-        words = [w for w in (seg.words or []) if w.word.strip()]
-        text = seg.text.strip()
-        if not words or (len(text) <= CUE_MAX_CHARS and seg.end - seg.start <= CUE_MAX_SECONDS):
-            out.append(seg)
-            continue
-        chunks, cur = [], []
-        for w in words:
-            if cur:
-                cur_text = "".join(x.word for x in cur).strip()
-                too_long = len(cur_text + w.word) > CUE_MAX_CHARS
-                too_slow = w.end - cur[0].start > CUE_MAX_SECONDS
-                paused = w.start - cur[-1].end >= CUE_PAUSE_SECONDS
-                sentence_end = cur_text[-1:] in ".!?…" and len(cur_text) >= CUE_MIN_CHARS_AT_SENTENCE_END
-                if too_long or too_slow or paused or sentence_end:
-                    chunks.append(cur)
-                    cur = []
-            cur.append(w)
+def _split_segment(seg):
+    """Split one segment that is too long to read into word-timed sub-cues (see header)."""
+    words = [w for w in (seg.words or []) if w.word.strip()]
+    text = seg.text.strip()
+    if not words or (len(text) <= CUE_MAX_CHARS and seg.end - seg.start <= CUE_MAX_SECONDS):
+        return [seg]
+    chunks, cur = [], []
+    for w in words:
         if cur:
-            chunks.append(cur)
-        for chunk in chunks:
-            out.append(replace(
-                seg,
-                start=chunk[0].start,
-                end=max(chunk[-1].end, chunk[0].start + 0.3),
-                text="".join(x.word for x in chunk).strip(),
-                tokens=[],
-                words=chunk,
-            ))
-    for i, seg in enumerate(out, start=1):
-        seg.id = i
-    return out
+            cur_text = "".join(x.word for x in cur).strip()
+            too_long = len(cur_text + w.word) > CUE_MAX_CHARS
+            too_slow = w.end - cur[0].start > CUE_MAX_SECONDS
+            paused = w.start - cur[-1].end >= CUE_PAUSE_SECONDS
+            sentence_end = cur_text[-1:] in ".!?…" and len(cur_text) >= CUE_MIN_CHARS_AT_SENTENCE_END
+            if too_long or too_slow or paused or sentence_end:
+                chunks.append(cur)
+                cur = []
+        cur.append(w)
+    if cur:
+        chunks.append(cur)
+    return [
+        replace(
+            seg,
+            start=chunk[0].start,
+            end=max(chunk[-1].end, chunk[0].start + 0.3),
+            text="".join(x.word for x in chunk).strip(),
+            tokens=[],
+            words=chunk,
+        )
+        for chunk in chunks
+    ]
+
+
+def _readable_cues(segments, keep_words):
+    """Yield split, renumbered segments; words only if requested (PATCH 3 and 4).
+
+    A generator, so /v1 streaming still delivers each segment as it is decoded.
+    """
+    number = 0
+    for seg in segments:
+        for cue in _split_segment(seg):
+            number += 1
+            yield replace(cue, id=number, words=cue.words if keep_words else None)
 
 
 class FasterWhisperASR(ASRModel):
 
-    def load_model(self):
-
-        self.model = WhisperModel(
+    def _load_model(self):
+        return WhisperModel(
             model_size_or_path=CONFIG.MODEL_NAME,
             device=CONFIG.DEVICE,
             compute_type=CONFIG.MODEL_QUANTIZATION,
-            download_root=CONFIG.MODEL_PATH
+            download_root=CONFIG.MODEL_PATH,
+            cpu_threads=CONFIG.CPU_THREADS or 0,
         )
 
-        Thread(target=self.monitor_idleness, daemon=True).start()
-
-    def transcribe(
+    def _transcribe(
             self,
             audio,
             task: Union[str, None],
@@ -205,68 +236,61 @@ class FasterWhisperASR(ASRModel):
             vad_filter: Union[bool, None],
             word_timestamps: Union[bool, None],
             options: Union[dict, None],
-            output,
     ):
-        self.last_activity_time = time.time()
-
-        with self.model_lock:
-            if self.model is None:
-                self.load_model()
-
         options_dict = {"task": task}
         if language:
             options_dict["language"] = language
-        # Bazarr never sends a prompt; default to punctuated text (see header).
-        options_dict["initial_prompt"] = initial_prompt or DEFAULT_INITIAL_PROMPT
-        # Forced regardless of the request: Bazarr cannot pass these (see header).
-        options_dict["vad_filter"] = True
+        # PATCH 5: translate always outputs English.
+        english_output = task == "translate" or language == "en"
+        if not initial_prompt and english_output and len(audio) >= PROMPT_MIN_SECONDS * CONFIG.SAMPLE_RATE:
+            initial_prompt = DEFAULT_INITIAL_PROMPT
+            # PATCH 6: only for our own prompt, never a caller's.
+            self.model.reprime_prompt = DEFAULT_INITIAL_PROMPT
+        else:
+            self.model.reprime_prompt = None
+        if initial_prompt:
+            options_dict["initial_prompt"] = initial_prompt
+        if vad_filter:
+            options_dict["vad_filter"] = True
+        # PATCH 1: forced, Bazarr cannot request these.
         options_dict["word_timestamps"] = True
         options_dict["hallucination_silence_threshold"] = 2.0
-        with self.model_lock:
-            segments = []
-            text = ""
-            segment_generator, info = self.model.transcribe(audio, beam_size=5, **options_dict)
-            for segment in segment_generator:
-                segments.append(segment)
-                text = text + segment.text
-            result = {
-                "language": options_dict.get("language", info.language),
-                "segments": _split_long_segments(segments),
-                "text": text,
-            }
-
-        output_file = StringIO()
-        self.write_result(result, output_file, output)
-        output_file.seek(0)
-
-        return output_file
-
-    def language_detection(self, audio):
-
-        self.last_activity_time = time.time()
-
-        with self.model_lock:
-            if self.model is None: self.load_model()
-
-        # load audio and pad/trim it to fit 30 seconds
-        audio = whisper.pad_or_trim(audio)
-
-        # detect the spoken language
-        with self.model_lock:
-            segments, info = self.model.transcribe(audio, beam_size=5)
-            detected_lang_code = info.language
-            detected_language_confidence = info.language_probability
-
-        return detected_lang_code, detected_language_confidence
-
-    def write_result(self, result: dict, file: BinaryIO, output: Union[str, None]):
-        if output == "srt":
-            WriteSRT(ResultWriter).write_result(result, file=file)
-        elif output == "vtt":
-            WriteVTT(ResultWriter).write_result(result, file=file)
-        elif output == "tsv":
-            WriteTSV(ResultWriter).write_result(result, file=file)
-        elif output == "json":
-            WriteJSON(ResultWriter).write_result(result, file=file)
+        if options.get("temperature") is not None:
+            options_dict["temperature"] = options["temperature"]
+        if CONFIG.PROMPT_RESET_ON_TEMPERATURE is not None:
+            options_dict["prompt_reset_on_temperature"] = CONFIG.PROMPT_RESET_ON_TEMPERATURE
+        if CONFIG.CONDITION_ON_PREVIOUS_TEXT is not None:
+            options_dict["condition_on_previous_text"] = CONFIG.CONDITION_ON_PREVIOUS_TEXT
+        vad_parameters = {**self._vad_parameters(), **(options.get("vad") or {})}
+        if vad_parameters and (vad_filter or CONFIG.BATCH_SIZE):
+            options_dict["vad_parameters"] = vad_parameters
+        beam_size = CONFIG.BEAM_SIZE or 5
+        logger.debug("Transcribing with beam_size=%s batch_size=%s %s", beam_size, CONFIG.BATCH_SIZE, options_dict)
+        if CONFIG.BATCH_SIZE:
+            segment_generator, info = BatchedInferencePipeline(self.model).transcribe(
+                audio, beam_size=beam_size, batch_size=CONFIG.BATCH_SIZE, **options_dict
+            )
         else:
-            WriteTXT(ResultWriter).write_result(result, file=file)
+            segment_generator, info = self.model.transcribe(audio, beam_size=beam_size, **options_dict)
+        logger.debug("Detected language %s (%.2f)", info.language, info.language_probability)
+        return {
+            "language": options_dict.get("language", info.language),
+            # PATCH 3 and 4.
+            "segments": _readable_cues(segment_generator, bool(word_timestamps)),
+        }
+
+    def _detect_language(self, audio, vad_filter=False):
+        parameters = self._vad_parameters()
+        language, probability, _ = self.model.detect_language(
+            audio, vad_filter=vad_filter, vad_parameters=VadOptions(**parameters) if parameters else None
+        )
+        return language, probability
+
+    @staticmethod
+    def _vad_parameters():
+        settings = {
+            "threshold": CONFIG.VAD_THRESHOLD,
+            "min_silence_duration_ms": CONFIG.VAD_MIN_SILENCE_MS,
+            "speech_pad_ms": CONFIG.VAD_SPEECH_PAD_MS,
+        }
+        return {key: value for key, value in settings.items() if value is not None}
