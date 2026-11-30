@@ -1,6 +1,6 @@
 x-versions:
   nextcloud: &nextcloud-version "linuxserver/nextcloud:35.0.3"
-  valkey: &valkey-version "docker.io/valkey/valkey:9.2.0-alpine"
+  valkey: &valkey-version "docker.io/valkey/valkey:9.2.1-alpine"
   # imaginary and nextcloud-mcp follow :latest and the Komodo stack has
   # auto_update on (stacks.toml), skipping every other service: Global Auto
   # Update redeploys them when a new image lands (checked every 8 h). WUD
