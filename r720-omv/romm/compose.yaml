@@ -5,7 +5,7 @@ x-versions:
   romm: &romm-version "rommapp/romm:5.4.1"
   # Official image: linuxserver/mariadb stops at 11.8. 12.3 is the current LTS
   # (EOL June 2029); MARIADB_AUTO_UPGRADE below runs mariadb-upgrade itself.
-  mariadb: &mariadb-version "mariadb:12.3.3"
+  mariadb: &mariadb-version "mariadb:12.3.4"
   valkey: &valkey-version "docker.io/valkey/valkey:9.2.1-alpine"
   pcsx2: &pcsx2-version "lscr.io/linuxserver/pcsx2:2.8.2-ls92"
   dolphin: &dolphin-version "lscr.io/linuxserver/dolphin:2609-ls85"

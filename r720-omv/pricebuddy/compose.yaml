@@ -2,7 +2,7 @@ x-versions:
   pricebuddy: &pricebuddy-version "jez500/pricebuddy:v1.0.57"
   # Official image: linuxserver/mariadb stops at 11.8. 12.3 is the current LTS
   # (EOL June 2029); MARIADB_AUTO_UPGRADE below runs mariadb-upgrade itself.
-  mariadb: &mariadb-version "mariadb:12.3.3"
+  mariadb: &mariadb-version "mariadb:12.3.4"
   scraper: &scraper-version "jez500/seleniumbase-scrapper:v1.0"
 
 x-logging: &default-logging
