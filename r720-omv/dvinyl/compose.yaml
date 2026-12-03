@@ -1,5 +1,5 @@
 x-versions:
-  dvinyl: &dvinyl-version "ghcr.io/kyonew/dvinyl:4.0.0"
+  dvinyl: &dvinyl-version "ghcr.io/kyonew/dvinyl:4.0.1"
   # Only read by the one-off 3.x -> SQLite move (4.0 copies it on the first
   # start with /app/data mounted). Retire after checking the move.
   mongo: &mongo-version "mongo:8.3.17"
