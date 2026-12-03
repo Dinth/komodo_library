@@ -1,5 +1,8 @@
 x-versions:
-  navidrome: &navidrome-version "deluan/navidrome:0.64.2"
+  # 0.65.0 introduced the official `navidrome/navidrome` Docker Hub repo.
+  # `deluan/navidrome` and GHCR still get identical tags, so this is just the
+  # canonical name. WUD's built-in hub registry covers it; no WUD config needed.
+  navidrome: &navidrome-version "navidrome/navidrome:0.65.0"
 
 x-logging: &default-logging
   driver: "json-file"
@@ -71,6 +74,12 @@ services:
       # by up to ~59x, which is why it ships off. Flip to "false" if browsing
       # large artist/album lists gets sluggish.
       ND_ENABLENATURALSORTING: "true"
+      # Opt out of anonymous usage reporting. 0.65.0 expanded what Insights
+      # sends: Jellyfin API use, ffmpeg/mpv versions, DB size, scan timing and
+      # library totals.
+      ND_ENABLEINSIGHTSCOLLECTOR: "false"
+      # ND_AGENTS is left at the 0.65 default (deezer,listenbrainz): Last.fm
+      # free API keys are losing metadata access.
     healthcheck:
       # /ping is unauthenticated. curl only exists in the image from 0.64.0
       # onward (it was added for exactly this), so this check is tied to the

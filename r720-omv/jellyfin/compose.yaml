@@ -95,6 +95,11 @@ services:
       # deletion (it is the only side that knows about EPG-triggered timers and
       # in-progress recordings), Jellyfin just presents the finished files.
       - /Data/LiveTV:/livetv:ro
+      # Same tree Navidrome serves (also mounted :ro there), so the music is
+      # playable from Jellyfin apps too. Read-only because Lidarr owns the
+      # files. Jellyfin keeps its own play counts and favourites, separate from
+      # Navidrome's.
+      - /Data/Music:/music:ro
     networks:
       - jellyfin
       - traefik
