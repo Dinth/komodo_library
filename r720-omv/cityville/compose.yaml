@@ -91,6 +91,15 @@ services:
       # Gates the in-game cheat panel and its /cheat endpoints. Upstream
       # default true, set here so it's visible. "false" turns both off.
       enableCheat: "true"
+      # Fewer walkers and cars than upstream's appsettings (100 NPCs, 10 cars,
+      # 5 taxis). Ruffle runs the game's ActionScript in an interpreter (no
+      # JIT), and CityVille's per-frame cost grows with every animated NPC, so
+      # these are the main lever on choppiness. Passed to the client as
+      # flashvars runtimeVars (parsed to int by GameModel.RuntimeVars).
+      runtimeVars__MAX_VISIBLE_NPCS: "25"
+      runtimeVars__MIN_VISIBLE_NPCS: "5"
+      runtimeVars__MAXIMUM_ACTIVE_CARS: "3"
+      runtimeVars__MAXIMUM_ACTIVE_TAXIS: "2"
       # Discord__ClientId / Discord__ClientSecret deliberately unset: no
       # Discord login.
     healthcheck:
