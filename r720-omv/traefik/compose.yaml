@@ -158,8 +158,11 @@ services:
       # websecure), so held-open Streamable HTTP responses don't depend on it.
       TRAEFIK_ENTRYPOINTS_MCPGRAFANA_ADDRESS: ":5133"
       TRAEFIK_ENTRYPOINTS_MCPGROCY_ADDRESS: ":5135"
+      # tandoor-mcp also checks a bearer token of its own.
+      TRAEFIK_ENTRYPOINTS_MCPTANDOOR_ADDRESS: ":5139"
       TRAEFIK_ENTRYPOINTS_MCPGRAFANA_TRANSPORT_RESPONDINGTIMEOUTS_READTIMEOUT: "1200s"
       TRAEFIK_ENTRYPOINTS_MCPGROCY_TRANSPORT_RESPONDINGTIMEOUTS_READTIMEOUT: "1200s"
+      TRAEFIK_ENTRYPOINTS_MCPTANDOOR_TRANSPORT_RESPONDINGTIMEOUTS_READTIMEOUT: "1200s"
       # LAN services with no auth of their own (Frigate API/go2rtc/RTSP, Signal
       # REST, Ollama, Loki, Prometheus) keep their http://10.10.1.13:<port> URLs,
       # but Traefik owns the ports so trusted-allowlist can refuse the IoT,
@@ -264,6 +267,7 @@ services:
       - 9515:9515
       - 5133:5133
       - 5135:5135
+      - 5139:5139
       - 5000:5000
       - 1984:1984
       - 8554:8554

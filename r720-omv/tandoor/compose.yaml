@@ -1,5 +1,6 @@
 x-versions:
   tandoor: &tandoor-version "vabene1111/recipes:2.7.8"
+  tandoor-mcp: &tandoor-mcp-version "ghcr.io/cliftonz/tandoor-recipes-mcp:3.5.2"
   postgres: &postgres-version "postgres:18.7-alpine"
 
 x-logging: &default-logging
@@ -56,7 +57,8 @@ services:
       # so it has to come in on the published port - which makes the Host header
       # "10.10.1.13:1244". Without it Django answers every API call with an empty
       # 400 page, which reads exactly like a bad API token but is not one.
-      ALLOWED_HOSTS: "recipes.${DOMAIN_NAME},10.10.1.13,127.0.0.1"
+      # `tandoor` is the in-network name tandoor-mcp calls the API on.
+      ALLOWED_HOSTS: "recipes.${DOMAIN_NAME},10.10.1.13,127.0.0.1,tandoor"
       GUNICORN_MEDIA: "1"
       # Running as DOCKER_PUID leaves HOME at /, where the gunicorn shipped in
       # 2.7 fails to create its control socket dir (`/.gunicorn`, EACCES -
@@ -129,6 +131,66 @@ services:
       wud.display.icon: "sh:tandoor-recipes"
       wud.tag.include: '^\d+\.\d+\.\d+$$'
       wud.link.changelog: 'https://github.com/TandoorRecipes/recipes/releases/tag/$${major}.$${minor}.$${patch}'
+
+  tandoor-mcp:
+    image: *tandoor-mcp-version
+    container_name: tandoor-mcp
+    hostname: tandoor-mcp
+    depends_on:
+      tandoor:
+        condition: service_healthy
+    ipc: private
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "${DOCKER_PUID}:${DOCKER_PGID}"
+    mem_limit: 256M
+    # Longer than the server's 10 s drain so in-flight requests finish.
+    stop_grace_period: 15s
+    environment:
+      TZ: "${TZ}"
+      # Plain stateless HTTP mode (no TANDOOR_MCP_PUBLIC_URL, so not the OAuth
+      # "remote mode"): one service-wide Tandoor API token, and every client
+      # request must carry `Authorization: Bearer ${TANDOOR_MCP_HTTP_TOKEN}`.
+      # Unlike grocy-mcp this one gets a client token as well as mcp-allowlist,
+      # because the server can write recipes, meal plans and shopping lists.
+      TANDOOR_URL: "http://tandoor:80"
+      TANDOOR_TOKEN: "${TANDOOR_MCP_API_TOKEN}"
+      TANDOOR_MCP_TRANSPORT: "http"
+      TANDOOR_MCP_HTTP_HOST: "0.0.0.0"
+      TANDOOR_MCP_HTTP_PORT: "3737"
+      TANDOOR_MCP_HTTP_TOKEN: "${TANDOOR_MCP_HTTP_TOKEN}"
+      # Tool sections. recipes/meal-plan/shopping/inventory/foods stay at their
+      # `simple` default; cook log and recipe books on; household-space and
+      # admin (invite links, access tokens, storages) stay off.
+      TANDOOR_MCP_COOKLOG: "on"
+      TANDOOR_MCP_RECIPE_BOOKS: "on"
+    # The image declares VOLUME /data (OAuth store, remote mode only); a tmpfs
+    # owned by DOCKER_PUID keeps it writable without an anonymous volume.
+    tmpfs:
+      - /data:uid=${DOCKER_PUID},gid=${DOCKER_PGID},mode=0700
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+    networks:
+      - tandoor
+      - traefik
+    logging: *default-logging
+    labels:
+      autoheal: "true"
+      # Reached at http://10.10.1.13:5139/mcp through Traefik's mcptandoor
+      # entrypoint, which applies mcp-allowlist (no published port).
+      traefik.enable: "true"
+      traefik.http.routers.tandoor-mcp.entrypoints: "mcptandoor"
+      traefik.http.routers.tandoor-mcp.rule: "PathPrefix(`/`)"
+      traefik.http.routers.tandoor-mcp.middlewares: "mcp-allowlist@docker"
+      traefik.http.services.tandoor-mcp.loadbalancer.server.port: "3737"
+      wud.watch: "true"
+      wud.tag.include: '^\d+\.\d+\.\d+$$'
+      wud.link.changelog: "https://github.com/Cliftonz/tandoor-recipe-mcp/releases/tag/v$${major}.$${minor}.$${patch}"
+      wud.display.name: "Tandoor MCP"
+      wud.display.icon: "sh:tandoor-recipes"
 
   tandoor-postgres:
     image: *postgres-version

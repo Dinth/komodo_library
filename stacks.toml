@@ -1603,9 +1603,10 @@ APPRISE_ADMIN_PASSWORD=[[APPRISE_ADMIN_PASSWORD]]
 [[stack]]
 name = "tandoor"
 description = """
-Recipe manager & meal planner.
+Recipe manager & meal planner + MCP.
 https://recipes.wickhay.uk
-LAN: http://10.10.1.13:1244"""
+LAN: http://10.10.1.13:1244
+MCP: http://10.10.1.13:5139/mcp (bearer)"""
 tags = [
   "stacks",
   "needs-improvement",
