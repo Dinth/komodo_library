@@ -112,13 +112,15 @@ services:
       # Machine name of the local agent in `cscli machines list`.
       CUSTOM_HOSTNAME: "r720-omv"
       # The datasource and Traefik parser, plus CVE probes and generic HTTP
-      # scenarios. whitelist-good-actors keeps search crawlers, public DNS and
+      # scenarios. home-assistant parses HA's failed-login lines (second
+      # acquis source) and bans brute force. whitelist-good-actors keeps search crawlers, public DNS and
       # CDNs (Cloudflare included, as a postoverflow) from being banned.
       COLLECTIONS: >-
         crowdsecurity/traefik
         crowdsecurity/http-cve
         crowdsecurity/base-http-scenarios
         crowdsecurity/whitelist-good-actors
+        crowdsecurity/home-assistant
       # SQLite on local disk: WAL avoids lock contention (LAPI vs agent).
       USE_WAL: "true"
       # Bouncers are registered at start only if the name doesn't exist yet,
@@ -126,6 +128,9 @@ services:
       # restart. Name = the part after BOUNCER_KEY_.
       BOUNCER_KEY_traefik: "${CROWDSEC_BOUNCER_KEY_TRAEFIK}"
       BOUNCER_KEY_pfsense: "${CROWDSEC_BOUNCER_KEY_PFSENSE}"
+      # Read-only: Home Assistant's REST sensors (packages/crowdsec.yaml on
+      # HAOS) query GET /v1/decisions on :8088 with it. Blocks nothing.
+      BOUNCER_KEY_homeassistant: "${CROWDSEC_BOUNCER_KEY_HOMEASSISTANT}"
     healthcheck:
       test: ["CMD", "cscli", "lapi", "status"]
       interval: 30s
@@ -162,7 +167,7 @@ services:
       - /opt/docker/crowdsec/socket-proxy:/run/socket-proxy:ro
     logging: *default-logging
     labels:
-      config.revision: "1"
+      config.revision: "2"
       traefik.enable: "false"
       wud.watch: "true"
       wud.tag.include: '^v\d+\.\d+\.\d+$$'
@@ -182,6 +187,17 @@ configs:
       docker_host: unix:///run/socket-proxy/docker.sock
       labels:
         type: traefik
+      ---
+      # Home Assistant failed logins, from Loki (HAOS ships its journal there
+      # via the Alloy add-on). HA sits behind Traefik without Cloudflare and
+      # trusts 10.10.1.13 for X-Forwarded-For, so these lines carry the real
+      # client IP. Lines keep HA's ANSI colour codes; the hub grok isn't
+      # anchored, so they still parse. Tail mode: starts at "now".
+      source: loki
+      url: http://loki:3100
+      query: '{service_name="homeassistant"} |= "homeassistant.components.http.ban"'
+      labels:
+        type: home-assistant
   # Parser-stage whitelist: matching events are dropped before any scenario,
   # so these never get a decision.
   # - LAN 10.0.0.0/8: every VLAN (10.10/10.20/10.25/10.30/10.40/10.50/10.90/
