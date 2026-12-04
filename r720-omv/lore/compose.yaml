@@ -1,5 +1,5 @@
 x-versions:
-  # One image for all four services (web app, worker and the two one-shots).
+  # One image for both services (web app and worker).
   lore: &lore-version "ghcr.io/jatin-roopchandani/lore:0.4.0"
 
 x-logging: &default-logging
@@ -54,7 +54,13 @@ services:
   # Authelia middleware in front of it.
   lore:
     image: *lore-version
-    command: ["lore", "ui", "--host", "0.0.0.0", "--port", "8000"]
+    # Migrates the database first, then starts the web app. Upstream runs
+    # `lore migrate` (and `lore pull-models`, see the worker) as one-shot
+    # services, but Komodo calls a stack with exited containers unhealthy
+    # (same reason as cityville), so both steps run inside the long-lived
+    # containers instead. Only this container migrates; the worker waits for
+    # it to be healthy, so the two never race.
+    command: ["sh", "-c", "lore migrate && exec lore ui --host 0.0.0.0 --port 8000"]
     container_name: lore
     hostname: lore
     ipc: private
@@ -66,7 +72,7 @@ services:
       - no-new-privileges:true
     # The image creates a fixed lore user (uid/gid 10001) and ignores
     # PUID/PGID, so this differs from ${DOCKER_PUID}. /opt/docker/lore/lore/data
-    # must be owned by 10001:10001 before the first deploy, or `migrate` can't
+    # must be owned by 10001:10001 before the first deploy, or `lore migrate` can't
     # create the database.
     user: "10001:10001"
     # Lets uid 10001 read group-readable books in the calibre library
@@ -76,9 +82,6 @@ services:
     mem_limit: 2G
     environment: *lore-ai-env
     # The image's HEALTHCHECK probes http://127.0.0.1:8000/healthz.
-    depends_on:
-      lore-migrate:
-        condition: service_completed_successfully
     stop_grace_period: 20s
     volumes:
       - /etc/localtime:/etc/localtime:ro
@@ -129,7 +132,11 @@ services:
   # Processes books one at a time from the queue the web app fills.
   lore-worker:
     image: *lore-version
-    command: ["lore", "worker"]
+    # Makes sure the shared Ollama has the embedding model (nomic-embed-text,
+    # about 300 MB; pulled through Ollama's API only if missing, never a chat
+    # model), then starts the worker. pull-models waits up to 300 s for Ollama;
+    # if it fails the container exits and restarts.
+    command: ["sh", "-c", "lore pull-models && exec lore worker"]
     container_name: lore-worker
     hostname: lore-worker
     ipc: private
@@ -149,11 +156,10 @@ services:
     # No HTTP server here, so the image's /healthz probe would always fail.
     healthcheck:
       disable: true
+    # Healthy = `lore migrate` has finished in the lore container.
     depends_on:
-      lore-migrate:
-        condition: service_completed_successfully
-      lore-models:
-        condition: service_completed_successfully
+      lore:
+        condition: service_healthy
     # SIGTERM hands the running job back to the queue, so give it time.
     stop_grace_period: 60s
     volumes:
@@ -167,63 +173,6 @@ services:
     logging: *default-logging
     labels:
       # Same image as `lore`, which is the one WUD watches.
-      wud.watch: "false"
-
-  # One-shot: brings the database up to this version, then exits.
-  lore-migrate:
-    image: *lore-version
-    command: ["lore", "migrate"]
-    container_name: lore-migrate
-    ipc: private
-    restart: "no"
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-    # Fixed uid in the image, see the lore service.
-    user: "10001:10001"
-    mem_limit: 512M
-    environment: *lore-env
-    healthcheck:
-      disable: true
-    volumes:
-      - /etc/localtime:/etc/localtime:ro
-      - /opt/docker/lore/lore/data:/data
-    networks:
-      - lore
-    logging: *default-logging
-    labels:
-      wud.watch: "false"
-
-  # One-shot: makes sure the shared Ollama has the embedding model
-  # (nomic-embed-text, about 300 MB), pulling it through Ollama's API if it's
-  # missing. It pulls only the embedding model, never a chat model
-  # (lore/cli.py pull-models). It waits up to 300 s for Ollama to answer, and
-  # if it fails, the worker doesn't start.
-  lore-models:
-    image: *lore-version
-    command: ["lore", "pull-models"]
-    container_name: lore-models
-    ipc: private
-    restart: "no"
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-    # Fixed uid in the image, see the lore service.
-    user: "10001:10001"
-    mem_limit: 512M
-    environment: *lore-ai-env
-    healthcheck:
-      disable: true
-    volumes:
-      - /etc/localtime:/etc/localtime:ro
-      - /opt/docker/lore/lore/data:/data
-    networks:
-      - lore
-      - openwebui
-    logging: *default-logging
-    labels:
       wud.watch: "false"
 
 networks:
