@@ -359,6 +359,25 @@ services:
       traefik.http.middlewares.crowdsec.plugin.crowdsec.clienttrustedips: "10.0.0.0/8,100.64.0.0/10,172.16.0.0/12,192.168.0.0/16"
       # Banned clients get a bare 403 with no body: banFilePath is left unset
       # (v1.8.2 default "" = no ban page); remediationStatusCode defaults to 403.
+      # AppSec (WAF): every non-LAN request is also checked by CrowdSec's
+      # AppSec engine (crowdsec:7422, same bouncer key) before it reaches the app.
+      # Clients in clienttrustedips skip it. The plugin defaults all FAIL
+      # CLOSED; here they fail open, so a crowdsec restart or error never
+      # blocks traffic:
+      # - failureblock / unreachableblock false: AppSec error or down -> allow.
+      # - unreadablebodyblock false: streamed uploads without Content-Length
+      #   (WebDAV/Nextcloud chunked) are checked without their body, not 403'd.
+      # - bodylimit 1 MiB (default 10 MiB): at most 1 MiB of each request body
+      #   is buffered in Traefik's memory and inspected; the rest streams on.
+      traefik.http.middlewares.crowdsec.plugin.crowdsec.crowdsecappsecenabled: "true"
+      traefik.http.middlewares.crowdsec.plugin.crowdsec.crowdsecappsechost: "crowdsec:7422"
+      # Not inherited from crowdseclapikey: without it every AppSec call gets
+      # a 401 and (failing open) nothing is ever inspected.
+      traefik.http.middlewares.crowdsec.plugin.crowdsec.crowdsecappseckey: "${CROWDSEC_BOUNCER_KEY_TRAEFIK}"
+      traefik.http.middlewares.crowdsec.plugin.crowdsec.crowdsecappsecfailureblock: "false"
+      traefik.http.middlewares.crowdsec.plugin.crowdsec.crowdsecappsecunreachableblock: "false"
+      traefik.http.middlewares.crowdsec.plugin.crowdsec.crowdsecappsecunreadablebodyblock: "false"
+      traefik.http.middlewares.crowdsec.plugin.crowdsec.crowdsecappsecbodylimit: "1048576"
       # Widget reaches the API over the internal traefik docker network (the :8080
       # insecure entrypoint), since the public router is gated by Authelia.
       wud.watch: "true"

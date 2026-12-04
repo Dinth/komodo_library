@@ -106,14 +106,19 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    mem_limit: 384M
+    mem_limit: 512M
     environment:
       TZ: "${TZ}"
       # Machine name of the local agent in `cscli machines list`.
       CUSTOM_HOSTNAME: "r720-omv"
       # The datasource and Traefik parser, plus CVE probes and generic HTTP
       # scenarios. home-assistant parses HA's failed-login lines (second
-      # acquis source) and bans brute force. whitelist-good-actors keeps search crawlers, public DNS and
+      # acquis source) and bans brute force. LePresidente/authelia: Authelia
+      # failed logins (authelia-bf). firewallservices/pf: pfSense WAN blocks
+      # from Loki (pf-scan-multi_ports). appsec-*: rules for the AppSec
+      # (WAF) listener on :7422 that the Traefik plugin queries per request:
+      # virtual patches for known CVEs + a few generic rules (.env, .git,
+      # ...); hits also become bans (appsec-vpatch). whitelist-good-actors keeps search crawlers, public DNS and
       # CDNs (Cloudflare included, as a postoverflow) from being banned.
       COLLECTIONS: >-
         crowdsecurity/traefik
@@ -121,6 +126,10 @@ services:
         crowdsecurity/base-http-scenarios
         crowdsecurity/whitelist-good-actors
         crowdsecurity/home-assistant
+        LePresidente/authelia
+        firewallservices/pf
+        crowdsecurity/appsec-virtual-patching
+        crowdsecurity/appsec-generic-rules
       # SQLite on local disk: WAL avoids lock contention (LAPI vs agent).
       USE_WAL: "true"
       # Bouncers are registered at start only if the name doesn't exist yet,
@@ -142,7 +151,11 @@ services:
       crowdsec-socket-proxy:
         condition: service_healthy
     networks:
-      - traefik
+      traefik: {}
+      # Prometheus scrapes :6060 on this fixed address only (see
+      # crowdsec-config-local). Network owned by the grafana-prometheus stack.
+      monitoring:
+        ipv4_address: 10.56.250.10
     ports:
       # LAPI for the pfSense bouncer. The traefik bouncer uses crowdsec:8080
       # on the docker network. Bouncers and agents need a key or credentials.
@@ -158,6 +171,11 @@ services:
         target: /etc/crowdsec/parsers/s02-enrich/local-lan-cloudflare-whitelist.yaml
       - source: crowdsec-config-local
         target: /etc/crowdsec/config.yaml.local
+      - source: crowdsec-profiles
+        target: /etc/crowdsec/profiles.yaml
+      # "00-" so it runs first in s02-enrich, before geoip and the whitelist.
+      - source: crowdsec-cloudflare-real-ip
+        target: /etc/crowdsec/parsers/s02-enrich/00-local-cloudflare-real-ip.yaml
     volumes:
       - /etc/localtime:/etc/localtime:ro
       - /opt/docker/crowdsec/crowdsec/config:/etc/crowdsec
@@ -167,7 +185,7 @@ services:
       - /opt/docker/crowdsec/socket-proxy:/run/socket-proxy:ro
     logging: *default-logging
     labels:
-      config.revision: "2"
+      config.revision: "3"
       traefik.enable: "false"
       wud.watch: "true"
       wud.tag.include: '^v\d+\.\d+\.\d+$$'
@@ -198,6 +216,33 @@ configs:
       query: '{service_name="homeassistant"} |= "homeassistant.components.http.ban"'
       labels:
         type: home-assistant
+      ---
+      # Authelia (id.) is reached directly, not through Cloudflare, so its
+      # remote_ip is the real client. JSON log lines.
+      source: docker
+      container_name:
+        - authelia
+      docker_host: unix:///run/socket-proxy/docker.sock
+      labels:
+        type: authelia
+      ---
+      # pfSense firewall log (syslog -> Alloy -> Loki): only inbound blocks
+      # on the WAN (vtnet0), ~1.4k lines/h. Raw filterlog CSV; the type label
+      # makes it program "filterlog" for firewallservices/pf-logs. Feeds the
+      # port-scan scenario: covers every port, not just Traefik's.
+      source: loki
+      url: http://loki:3100
+      query: '{host="pfsense", app="filterlog"} |~ "^[0-9]+,[0-9]*,[^,]*,[^,]*,vtnet0,match,block,in,"'
+      labels:
+        type: filterlog
+      ---
+      # AppSec (WAF): the Traefik bouncer forwards each non-LAN request here
+      # (crowdsec:7422 on the traefik network; not published on the host).
+      source: appsec
+      listen_addr: 0.0.0.0:7422
+      appsec_config: crowdsecurity/appsec-default
+      labels:
+        type: appsec
   # Parser-stage whitelist: matching events are dropped before any scenario,
   # so these never get a decision.
   # - LAN 10.0.0.0/8: every VLAN (10.10/10.20/10.25/10.30/10.40/10.50/10.90/
@@ -206,8 +251,9 @@ configs:
   # - Tailscale CGNAT 100.64.0.0/10; Docker pools 172.16/12 and 192.168/16.
   # - Cloudflare edge ranges (https://www.cloudflare.com/ips/, 2026-12-04):
   #   for CF-proxied requests Traefik's ClientHost is the edge, so banning
-  #   it would block every visitor using that PoP. The stock parser has no
-  #   way to read Cf-Connecting-Ip, so CF-proxied traffic is not analysed.
+  #   it would block every visitor using that PoP. crowdsec-cloudflare-real-ip
+  #   (runs first) swaps in Cf-Connecting-Ip, so only CF lines without that
+  #   header still match here.
   #   whitelist-good-actors' cdn-whitelist covers CF too (hub-updated).
   crowdsec-whitelist:
     content: |
@@ -247,16 +293,59 @@ configs:
           - "2405:8100::/32"
           - "2a06:98c0::/29"
           - "2c0f:f248::/32"
-  # Merged over config.yaml. Metrics stay on loopback: in v1.8.2 pprof shares
-  # the :6060 listener (opt-in only from v1.8.3), and the traefik network is
-  # shared by every routed service. To scrape later, switch to 0.0.0.0 on
-  # >= v1.8.3 and reach it from Prometheus over a dedicated network.
+  # Merged over config.yaml. Metrics listen only on the monitoring-network
+  # address (fixed above), never 0.0.0.0: in v1.8.2 pprof shares the :6060
+  # listener (opt-in only from v1.8.3), and the traefik network is shared by
+  # every routed service. Prometheus job "crowdsec" scrapes 10.56.250.10:6060.
   crowdsec-config-local:
     content: |
       prometheus:
-        listen_addr: 127.0.0.1
+        listen_addr: 10.56.250.10
         listen_port: 6060
+  # Replaces the default profiles.yaml. Same filters, but repeat offenders
+  # get longer bans: 4h, then 8h, 16h, 32h, 64h, capped at 7 days.
+  # GetDecisionsCount counts this IP's decisions still in the database
+  # (expired ones are flushed after 7 days), before this one is added.
+  crowdsec-profiles:
+    content: |
+      name: default_ip_remediation
+      filters:
+        - Alert.Remediation == true && Alert.GetScope() == "Ip"
+      decisions:
+        - type: ban
+          duration: 4h
+      duration_expr: "Sprintf('%dh', [4, 8, 16, 32, 64, 168][min(GetDecisionsCount(Alert.GetValue()), 5)])"
+      on_success: break
+      ---
+      name: default_range_remediation
+      filters:
+        - Alert.Remediation == true && Alert.GetScope() == "Range"
+      decisions:
+        - type: ban
+          duration: 4h
+      on_success: break
+  # Real client IP for Cloudflare-proxied sites (rss., trek.). When the TCP
+  # peer (ClientHost) is a Cloudflare edge and the access log carries
+  # Cf-Connecting-Ip (Traefik keeps that header), use it as source_ip. Only
+  # when the peer is CF: a direct client can't spoof it. Same CF list as the
+  # whitelist below and the Traefik bouncer's forwardedheaderstrustedips.
+  crowdsec-cloudflare-real-ip:
+    content: |
+      name: local/cloudflare-real-ip
+      description: "source_ip = Cf-Connecting-Ip when the peer is a Cloudflare edge"
+      filter: >-
+        evt.Line.Labels.type == 'traefik'
+        && evt.Meta.source_ip != ''
+        && JsonExtract(evt.Line.Raw, 'request_Cf-Connecting-Ip') != ''
+        && any(['173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22', '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32'], {IpInRange(evt.Meta.source_ip, #)})
+      statics:
+        - meta: cloudflare_edge_ip
+          expression: evt.Meta.source_ip
+        - meta: source_ip
+          expression: JsonExtract(evt.Line.Raw, 'request_Cf-Connecting-Ip')
 
 networks:
   traefik:
+    external: true
+  monitoring:
     external: true
