@@ -160,7 +160,7 @@ services:
     build:
       context: ./signal-feedback
       dockerfile: Dockerfile
-    image: frigate-signal-feedback:2
+    image: frigate-signal-feedback:3
     pull_policy: never
     container_name: frigate-signal-feedback
     hostname: frigate-signal-feedback

@@ -3,10 +3,12 @@
 
 Purpose:
     Home Assistant decides WHEN to alert (zone, alarm and family guards stay in
-    the HA automation) and POSTs {camera, zone, message} to /feedback/notify.
-    This service then:
-      1. finds the Frigate event behind the alert (latest person event in that
-         camera + zone, last few minutes),
+    the HA automation) and POSTs {camera, zone, message[, labels]} to
+    /feedback/notify. This service then:
+      1. finds the Frigate event behind the alert (latest event in that
+         camera + zone, last few minutes, with one of `labels`: a list or a
+         comma-separated string, default "person"; e.g. "car,motorcycle" for
+         the front_garden2 pavement alert),
       2. sends that event's annotated snapshot to the Signal group as the bot,
       3. records Signal's send timestamp -> Frigate event id in SQLite.
 
@@ -192,11 +194,11 @@ def http(method: str, url: str, body: dict | None = None, timeout: int = 30) -> 
         return exc.code, exc.read()
 
 
-def find_event(camera: str, zone: str | None) -> dict | None:
-    """Return the most recent person event on camera (and zone) started within EVENT_LOOKBACK."""
+def find_event(camera: str, zone: str | None, labels: str = "person") -> dict | None:
+    """Return the most recent event with one of labels (comma-separated) on camera (and zone) started within EVENT_LOOKBACK."""
     params = {
         "camera": camera,
-        "label": "person",
+        "labels": labels,
         "after": int(time.time()) - EVENT_LOOKBACK,
         "limit": 5,
         "has_snapshot": 1,
@@ -496,10 +498,13 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(400, {"error": "expected JSON with camera, zone, message"})
             return
         zone = req.get("zone")
+        labels = req.get("labels") or "person"
+        if isinstance(labels, list):
+            labels = ",".join(str(x) for x in labels)
         message = req.get("message") or f"Person detected on {camera}"
         recipient = req.get("recipient") or SIGNAL_RECIPIENT
 
-        event = find_event(camera, zone)
+        event = find_event(camera, zone, labels)
         if event:
             image = fetch_image(
                 f"{FRIGATE_API}/events/{event['id']}/snapshot.jpg?bbox=1&timestamp=1&h=720")
@@ -515,8 +520,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if event:
             STORE.add_alert(ts, event["id"], camera, recipient)
-        LOG.info("alert sent ts=%s camera=%s zone=%s event=%s",
-                 ts, camera, zone, event["id"] if event else None)
+        LOG.info("alert sent ts=%s camera=%s zone=%s labels=%s event=%s",
+                 ts, camera, zone, labels, event["id"] if event else None)
         self._reply(200, {"timestamp": ts, "event_id": event["id"] if event else None})
 
     def log_message(self, fmt: str, *args) -> None:
