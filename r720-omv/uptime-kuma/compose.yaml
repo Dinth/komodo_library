@@ -1,5 +1,5 @@
 x-versions:
-  uptime-kuma: &uptime-kuma-version "louislam/uptime-kuma:2.5.12"
+  uptime-kuma: &uptime-kuma-version "louislam/uptime-kuma:2.5.13"
   socket-proxy: &socket-proxy-version "wollomatic/socket-proxy:1.14.0"
 
 x-logging: &default-logging
