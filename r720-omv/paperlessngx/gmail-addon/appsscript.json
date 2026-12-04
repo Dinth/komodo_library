@@ -19,7 +19,8 @@
     "https://www.googleapis.com/auth/script.scriptapp"
   ],
   "urlFetchWhitelist": [
-    "https://papers.wickhay.uk/"
+    "https://papers.wickhay.uk/",
+    "https://trek.wickhay.uk/"
   ],
   "addOns": {
     "common": {

@@ -70,6 +70,17 @@ services:
       OIDC_CLIENT_ID: "trek"
       OIDC_CLIENT_SECRET: "${TREK_OIDC_CLIENT_SECRET}"
       OIDC_DISPLAY_NAME: "Authelia"
+      # --- Booking mails. No mailbox: the Gmail add-on (r720-omv/paperlessngx/
+      # gmail-addon) POSTs a mail's raw bytes to /api/mail-ingest/inbound,
+      # HMAC-signed with this secret (openssl rand -hex 32; the add-on's
+      # TREK_SECRET script property holds the same value). Cloudflare's Limit
+      # countries rule lets only Google (AS396982) reach that path. Nobody
+      # mails the template's address: TREK reads only the token before the @,
+      # so .invalid keeps it from looking deliverable. The instance switch and
+      # each person's "Read with AI" are in the admin/user settings.
+      MAIL_INGEST_TRANSPORT: "webhook"
+      MAIL_INGEST_ADDRESS_TEMPLATE: "{token}@trek.invalid"
+      MAIL_INGEST_WEBHOOK_SECRET: "${TREK_MAIL_WEBHOOK_SECRET}"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
       interval: 30s

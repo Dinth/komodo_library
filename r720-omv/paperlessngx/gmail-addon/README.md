@@ -102,6 +102,36 @@ Open Gmail → Paperless panel with no email open → switch on **Auto-filing
 (hourly)**. Google does not let an admin install create triggers for users.
 Then e.g. a Gmail filter `from:(@octopus.energy)` → *Apply label: Paperless*.
 
+## TREK booking mails
+
+The same panel sends booking confirmations to TREK (`trek.wickhay.uk`), for
+people listed in `TREK_ADDRESSES`. Everyone else never sees it.
+
+- **Send to TREK** under the Paperless buttons on an open email, or label
+  mail **TREK** and the hourly sweep (the same Auto-filing switch) sends it.
+  Done mail becomes `TREK/Done`, failures `TREK/Error`. A `429` from TREK
+  (daily cap / full pending queue) leaves the label on for the next hour.
+  A Gmail filter on booking senders → *Apply label: TREK* makes it hands-off.
+- The **whole raw mail** goes to `POST /api/mail-ingest/inbound`, signed:
+  `X-Trek-Signature: sha256=<hex HMAC-SHA256(TREK_SECRET, "<unix ts>\n<recipient>\n" + raw)>`,
+  with `X-Trek-Timestamp` and `X-Trek-Recipient` = the person's TREK address.
+  TREK reads the token before the `@` (template `{token}@trek.invalid`;
+  nothing is ever mailed there) and files the booking under that person.
+- TREK side: `MAIL_INGEST_*` in `r720-omv/trek/compose.yaml`, secret from the
+  Komodo variable `TREK_MAIL_WEBHOOK_SECRET`. Cloudflare *Limit countries*
+  carries a second exception: `trek.wickhay.uk` +
+  `/api/mail-ingest/inbound` + `ip.src.asnum eq 396982`.
+
+| Script property | Value |
+|---|---|
+| `TREK_URL` | `https://trek.wickhay.uk` |
+| `TREK_SECRET` | the same value as Komodo's `TREK_MAIL_WEBHOOK_SECRET` |
+| `TREK_ADDRESSES` | JSON `{"<google address, lowercase>": "<TREK address>"}`. The TREK address is in TREK → Settings → Integrations → Booking mails. Treat it like a password. |
+
+Check: run **testTrekConnection** from the editor → `HTTP 401` (reachable,
+webhook on). `404` = TREK's import is switched off or has no secret; `403` =
+Cloudflare. The first real test should be a test deployment on your own account.
+
 ## Updating
 
 Edit the code → **Deploy → Manage deployments** → edit the add-on deployment
