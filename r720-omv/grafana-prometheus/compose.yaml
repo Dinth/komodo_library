@@ -372,6 +372,10 @@ services:
       wud.watch: "true"
       wud.tag.include: '^\d+\.\d+\.\d+-\d+\.\d+\.\d+-distroless$$'
       wud.display.name: "DCGM Exporter"
+      # Tags are <DCGM>-<exporter>-distroless; GitHub releases are named after
+      # the exporter part, so compare and link on that.
+      wud.tag.transform: '^\d+\.\d+\.\d+-(\d+)\.(\d+)\.(\d+)-distroless$$ => $$1.$$2.$$3'
+      wud.link.changelog: 'https://github.com/NVIDIA/dcgm-exporter/releases/tag/$${major}.$${minor}.$${patch}'
       wud.display.icon: "si:nvidia"
     ports: []
     healthcheck:

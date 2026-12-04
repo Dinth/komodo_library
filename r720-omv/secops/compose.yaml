@@ -256,6 +256,7 @@ services:
       wud.watch: "true"
       wud.tag.include: '^$${major}\.$${minor}\.\d+$$'
       wud.display.name: "MISP - MariaDB"
+      wud.link.changelog: 'https://mariadb.com/docs/release-notes/community-server/$${major}.$${minor}/$${major}.$${minor}.$${patch}'
       wud.display.icon: "sh:mariadb"
 
   mitmproxy:

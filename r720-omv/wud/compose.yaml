@@ -1,6 +1,6 @@
 x-versions:
   socket-proxy: &socket-proxy-version "wollomatic/socket-proxy:1.14.0"
-  wud: &wud-version "getwud/wud:9.9.0"
+  wud: &wud-version "getwud/wud:9.10.1"
 
 x-logging: &default-logging
   driver: "json-file"
@@ -64,6 +64,15 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    # WUD reaches Docker only through wud-socket-proxy over TCP and writes
+    # nothing but /store, so it needs neither root nor any capability.
+    # /opt/docker/wud is chowned to DOCKER_PUID:DOCKER_PGID (1003:100) to match.
+    cap_drop:
+      - ALL
+    user: "${DOCKER_PUID}:${DOCKER_PGID}"
+    read_only: true
+    tmpfs:
+      - /tmp
     mem_limit: 512M
     environment:
       TZ: "${TZ}"
@@ -116,6 +125,9 @@ services:
       WUD_TRIGGER_SIGNAL_MAIN_NUMBER: "${SIGNAL_BOT_NUMBER}"
       WUD_TRIGGER_SIGNAL_MAIN_RECIPIENTS: "${SIGNAL_TECH_ID}"
       WUD_TRIGGER_SIGNAL_MAIN_AUTO: "true"
+      # One Signal message per watcher scan listing every update found,
+      # instead of one message per container.
+      WUD_TRIGGER_SIGNAL_MAIN_MODE: "batch"
       WUD_AUTH_OIDC_AUTHELIA_DISCOVERY: "https://id.${DOMAIN_NAME}/.well-known/openid-configuration"
       WUD_AUTH_OIDC_AUTHELIA_CLIENTID: "my-wud-client-id"
       WUD_AUTH_OIDC_AUTHELIA_CLIENTSECRET: "${WUD_OIDC_CLIENT_SECRET}"

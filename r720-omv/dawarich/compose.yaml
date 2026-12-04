@@ -99,6 +99,9 @@ services:
       # happens to list first (17-3.5-alpine) as an available "update".
       wud.tag.transform: '^(\d+)-(\d+)\.(\d+)-alpine$$ => $$1.$$2.$$3'
       wud.display.name: "Dawarich - Postgis"
+      # Transformed tag is <pg>.<postgis major>.<postgis minor>, so minor.patch
+      # is the PostGIS series (17-3.7-alpine -> manual-3.7).
+      wud.link.changelog: 'https://postgis.net/docs/manual-$${minor}.$${patch}/release_notes.html'
       wud.display.icon: "sh-dawarich"
     networks:
       - dawarich

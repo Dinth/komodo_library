@@ -392,6 +392,8 @@ services:
       wud.tag.include: '^latest$$'
       wud.watch.digest: "true"
       wud.display.name: "Ollama Metrics Proxy"
+      # Digest-watched :latest with no GitHub releases: link the commit log.
+      wud.link.changelog: 'https://github.com/NorskHelsenett/ollama-metrics/commits/main'
       wud.display.icon: "sh:chart"
     restart: unless-stopped
     user: "${DOCKER_PUID}:${DOCKER_PGID}"
@@ -539,6 +541,7 @@ services:
     labels:
       wud.watch: "true"
       wud.display.name: "ComfyUI Idle Unloader"
+      wud.link.changelog: 'https://github.com/curl/curl/releases/tag/curl-$${major}_$${minor}_$${patch}'
       wud.display.icon: "sh:curl"
       wud.tag.include: '^\d+\.\d+\.\d+$$'
   openwebui-pipelines:
@@ -610,6 +613,8 @@ services:
       wud.watch: "true"
       wud.watch.digest: "true"
       wud.display.name: "OpenWebUI Pipelines"
+      # Digest-watched :main, no version to template: link the commit log.
+      wud.link.changelog: 'https://github.com/open-webui/pipelines/commits/main'
       wud.display.icon: "sh:open-webui"
       wud.tag.include: '^main$$'
     user: "${DOCKER_PUID}:${DOCKER_PGID}"

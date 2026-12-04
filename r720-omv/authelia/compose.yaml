@@ -79,16 +79,19 @@ services:
       # Silences the per-router "maxResponseBodySize is not configured" warning.
       traefik.http.middlewares.authelia-auth.forwardauth.maxResponseBodySize: "65536"
       # --- Whats up Docker? config ---
-      # WUD disabled: the running image is a locally-built patched tag, not a
-      # registry tag, so WUD can't watch it. Restore these (set watch back to
-      # "true") once the patch is dropped. The watchers use WATCHALL, so
-      # opting out needs an explicit label; otherwise WUD looks the local
-      # image up on Docker Hub and gets a 401.
-      wud.watch: "false"
-      # wud.display.name: "Authelia"
-      # wud.display.icon: sh-authelia
-      # wud.tag.include: '^v?\d+\.\d+\.\d+$$'
-      # wud.link.changelog: 'https://github.com/authelia/authelia/releases/tag/v$${major}.$${minor}.$${patch}'
+      # The running image is the local patched build, so WUD (>= 9.10) is
+      # pointed at the upstream base image instead: it reports new
+      # authelia/authelia releases (watch for 4.40.0, which lets the patch go)
+      # and shows "Rebuild" instead of "Update". The tag is explicit because
+      # the local tag carries a -pN suffix; KEEP IT EQUAL TO authelia-base
+      # (an anchor can't be interpolated into a label string). Drop
+      # wud.image.name when reverting to a plain `image: *authelia-base`.
+      wud.watch: "true"
+      wud.image.name: "authelia/authelia:4.39.28"
+      wud.display.name: "Authelia"
+      wud.display.icon: "sh:authelia"
+      wud.tag.include: '^\d+\.\d+\.\d+$$'
+      wud.link.changelog: 'https://github.com/authelia/authelia/releases/tag/v$${major}.$${minor}.$${patch}'
 
   authelia-valkey:
     image: *valkey-version

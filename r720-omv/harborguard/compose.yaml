@@ -86,6 +86,8 @@ services:
         max-file: "1"
     labels:
       wud.display.name: "HarbourGuard"
+      # Digest-watched :latest, no version to template: link the releases list.
+      wud.link.changelog: 'https://github.com/HarborGuard/HarborGuard/releases'
       wud.display.icon: "sh-harbourguard"
       wud.watch.digest: "true"
       wud.watch: "true"

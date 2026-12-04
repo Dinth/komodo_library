@@ -227,6 +227,8 @@ services:
       # digest has to be watched as well.
       wud.watch.digest: "true"
       wud.display.name: "Immich - Postgres"
+      # The transform above reduces the tag to the VectorChord version.
+      wud.link.changelog: 'https://github.com/tensorchord/VectorChord/releases/tag/$${major}.$${minor}.$${patch}'
       wud.display.icon: "sh-immich"
 
 networks:

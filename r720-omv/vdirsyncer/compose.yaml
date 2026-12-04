@@ -77,19 +77,19 @@ services:
       - /etc/localtime:/etc/localtime:ro
     networks: [vdirsyncer]
     logging: *default-logging
-    # WUD disabled: the running image is a locally-built patched tag, not a
-    # registry tag, so WUD can't watch it. Restore these (and revert the
-    # build:/image: block to a plain `image: *vdirsyncer-base`) once the
-    # upstream Location-header fix ships and the patch is no longer needed.
-    # The watchers use WATCHALL, so opting out needs an explicit label;
-    # otherwise WUD looks the local image up on Docker Hub and gets a 401.
+    # The running image is the local patched build, so WUD (>= 9.10) is
+    # pointed at the upstream base image instead and reports new
+    # bleala/vdirsyncer releases ("Rebuild" in the UI). The tag is explicit
+    # because the local tag carries a -pN suffix; KEEP IT EQUAL TO
+    # vdirsyncer-base (an anchor can't be interpolated into a label string).
+    # Drop wud.image.name when reverting the build:/image: block to a plain
+    # `image: *vdirsyncer-base` once the upstream Location-header fix ships.
     labels:
-      wud.watch: "false"
-    # labels:
-    #   wud.watch: "true"
-    #   wud.tag.include: '^\d+\.\d+\.\d+$$'
-    #   wud.display.name: "vdirsyncer"
-    #   wud.link.changelog: 'https://github.com/Bleala/Vdirsyncer-DOCKERIZED/releases/tag/$${major}.$${minor}.$${patch}'
+      wud.watch: "true"
+      wud.image.name: "bleala/vdirsyncer:2.7.0"
+      wud.tag.include: '^\d+\.\d+\.\d+$$'
+      wud.display.name: "vdirsyncer"
+      wud.link.changelog: 'https://github.com/Bleala/Vdirsyncer-DOCKERIZED/releases/tag/$${major}.$${minor}.$${patch}'
 
 networks:
   vdirsyncer:
