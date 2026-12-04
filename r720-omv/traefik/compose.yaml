@@ -116,6 +116,9 @@ services:
       # untrusted), because CF appends to client-supplied headers and a spoofed
       # 10.x would then pass Authelia's one-factor LAN rule.
       TRAEFIK_ACCESSLOG_FIELDS_HEADERS_NAMES_Cf-Connecting-Ip: "keep"
+      # CrowdSec reads this log (r720-omv/crowdsec); its bad-user-agent and
+      # crawler scenarios need the client's User-Agent.
+      TRAEFIK_ACCESSLOG_FIELDS_HEADERS_NAMES_User-Agent: "keep"
       # Some clients put credentials in the URL: over 24h on 2026-11-27 Loki
       # held Jellyfin ?ApiKey=, Dawarich (traces.) ?api_key= and Home
       # Assistant ?token= values, and Loki is readable without auth from the
@@ -143,6 +146,13 @@ services:
       # Kept at 1000 (well above any rule-length-derived default priority) so a
       # future web router with a long rule can't accidentally serve plaintext.
       TRAEFIK_ENTRYPOINTS_WEB_HTTP_REDIRECTIONS_ENTRYPOINT_PRIORITY: "1000"
+      # CrowdSec bouncer (middleware defined in labels below) on every router of
+      # web and websecure, incl. the deceptifeed catch-all and mojecert-verification.
+      # Entrypoint middlewares are prepended to each router's own list. If
+      # crowdsec@docker fails to build (plugin load error, bad config, empty
+      # key) every router on 80/443 errors out: full HTTP outage. HTTP
+      # middlewares only; the TCP entrypoints (Wazuh, RTSP) are not touched.
+      TRAEFIK_ENTRYPOINTS_WEB_HTTP_MIDDLEWARES: "crowdsec@docker"
       # Wazuh agent edge ports. 1514/1515 on this host are owned by Alloy syslog,
       # so we expose custom ports 9514 (agent comms) / 9515 (authd enrollment) and
       # map them to the Wazuh manager's default 1514/1515 on 10.10.1.18 via the
@@ -184,6 +194,8 @@ services:
       TRAEFIK_ENTRYPOINTS_PROMETHEUS_TRANSPORT_RESPONDINGTIMEOUTS_READTIMEOUT: "1200s"
       TRAEFIK_ENTRYPOINTS_WEBSECURE_ADDRESS: ":443"
       TRAEFIK_ENTRYPOINTS_WEBSECURE_HTTP_TLS_CERTRESOLVER: "letsencrypt"
+      # See TRAEFIK_ENTRYPOINTS_WEB_HTTP_MIDDLEWARES above.
+      TRAEFIK_ENTRYPOINTS_WEBSECURE_HTTP_MIDDLEWARES: "crowdsec@docker"
       # readTimeout bounds only how long a request (headers + body) may take
       # to arrive: Go clears the deadline once the body is read, so long
       # responses and websockets are unaffected. 60s is Traefik's default and
@@ -229,6 +241,12 @@ services:
       #   /opt/docker/traefik/plugins-local/src/github.com/jdel/staticresponse/
       # and must contain .traefik.yml + go.mod + staticresponse.go.
       TRAEFIK_EXPERIMENTAL_LOCALPLUGINS_STATICRESPONSE_MODULENAME: "github.com/jdel/staticresponse"
+      # crowdsec: CrowdSec bouncer (the `crowdsec` middleware in labels below).
+      # Local for the same reason as staticresponse. Source (v1.8.2, with its
+      # vendor/ dir) lives at
+      #   /opt/docker/traefik/plugins-local/src/github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin/
+      # A load error here disables ALL plugins, staticresponse included.
+      TRAEFIK_EXPERIMENTAL_LOCALPLUGINS_CROWDSEC_MODULENAME: "github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin"
       # --- Certificate Resolver (Let's Encrypt with Cloudflare DNS Challenge) ---
       TRAEFIK_CERTIFICATESRESOLVERS_LETSENCRYPT_ACME_EMAIL: "${ADMIN_EMAIL}"
       TRAEFIK_CERTIFICATESRESOLVERS_LETSENCRYPT_ACME_STORAGE: "/certs/acme.json"
@@ -314,6 +332,33 @@ services:
       traefik.http.middlewares.trusted-allowlist.ipallowlist.sourcerange: "10.10.0.0/16,10.40.0.0/16,100.64.0.0/10,10.55.0.1/32,172.16.0.0/12,192.168.0.0/16,10.224.0.0/12,169.254.0.0/16"
       traefik.tcp.middlewares.trusted-allowlist-tcp.ipallowlist.sourcerange: "10.10.0.0/16,10.40.0.0/16,100.64.0.0/10,10.55.0.1/32,172.16.0.0/12,192.168.0.0/16,10.224.0.0/12,169.254.0.0/16"
       traefik.http.middlewares.mcp-allowlist.ipallowlist.sourcerange: "10.40.0.0/16,10.10.0.1/32,10.55.0.1/32,100.64.0.0/10,172.16.0.0/12,192.168.0.0/16,10.224.0.0/12,169.254.0.0/16"
+      # --- CrowdSec bouncer (attached to web + websecure, see entrypoints) ---
+      # Stream mode: pulls the decision list from the LAPI (crowdsec stack, same
+      # traefik network) every 60s and checks each request in memory, so a
+      # request never waits on the LAPI.
+      traefik.http.middlewares.crowdsec.plugin.crowdsec.enabled: "true"
+      traefik.http.middlewares.crowdsec.plugin.crowdsec.crowdsecmode: "stream"
+      traefik.http.middlewares.crowdsec.plugin.crowdsec.crowdseclapischeme: "http"
+      traefik.http.middlewares.crowdsec.plugin.crowdsec.crowdseclapihost: "crowdsec:8080"
+      traefik.http.middlewares.crowdsec.plugin.crowdsec.crowdseclapikey: "${CROWDSEC_BOUNCER_KEY_TRAEFIK}"
+      traefik.http.middlewares.crowdsec.plugin.crowdsec.updateintervalseconds: "60"
+      # !!! KEEP -1. The default 0 FAILS CLOSED: after the first failed pull
+      # (crowdsec container down, restarting, upgrading) the plugin answers
+      # EVERY request with 403 until a pull succeeds. -1 keeps serving with
+      # the last list it got (empty if the LAPI was down when Traefik started).
+      traefik.http.middlewares.crowdsec.plugin.crowdsec.updatemaxfailure: "-1"
+      # Behind Cloudflare the TCP peer is the CF edge. The real client is taken
+      # from Cf-Connecting-Ip only when the peer is a CF edge range below
+      # (https://www.cloudflare.com/ips/, same list as the crowdsec stack's
+      # whitelist), so a direct client can't spoof it. Bouncer only: Traefik's
+      # own forwardedHeaders stay untrusted (see the access log comment).
+      # Lists are comma-separated strings in labels.
+      traefik.http.middlewares.crowdsec.plugin.crowdsec.forwardedheaderscustomname: "Cf-Connecting-Ip"
+      traefik.http.middlewares.crowdsec.plugin.crowdsec.forwardedheaderstrustedips: "173.245.48.0/20,103.21.244.0/22,103.22.200.0/22,103.31.4.0/22,141.101.64.0/18,108.162.192.0/18,190.93.240.0/20,188.114.96.0/20,197.234.240.0/22,198.41.128.0/17,162.158.0.0/15,104.16.0.0/13,104.24.0.0/14,172.64.0.0/13,131.0.72.0/22,2400:cb00::/32,2606:4700::/32,2803:f800::/32,2405:b500::/32,2405:8100::/32,2a06:98c0::/29,2c0f:f248::/32"
+      # Never bounce LAN, Tailscale or Docker clients.
+      traefik.http.middlewares.crowdsec.plugin.crowdsec.clienttrustedips: "10.0.0.0/8,100.64.0.0/10,172.16.0.0/12,192.168.0.0/16"
+      # Banned clients get a bare 403 with no body: banFilePath is left unset
+      # (v1.8.2 default "" = no ban page); remediationStatusCode defaults to 403.
       # Widget reaches the API over the internal traefik docker network (the :8080
       # insecure entrypoint), since the public router is gated by Authelia.
       wud.watch: "true"
