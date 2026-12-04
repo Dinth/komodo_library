@@ -1,0 +1,246 @@
+# CrowdSec security engine (agent + Local API) for r720-omv.
+#
+# Replaces Deceptifeed as the detection/blocking layer.
+#
+# Detection: Traefik writes its access log as JSON to stdout (json-file driver,
+#   no file on disk), so the agent reads it with the *docker* datasource
+#   (container_name `traefik`, labels type=traefik). It does not mount
+#   /var/run/docker.sock: crowdsec-socket-proxy serves a filtered, read-only
+#   unix socket in /opt/docker/crowdsec/socket-proxy, the same pattern as
+#   the traefik stack. The proxy has no network at all.
+# Decisions: the LAPI (:8080) serves two bouncers, registered from Komodo vars:
+#   - traefik: Traefik bouncer plugin over the shared `traefik` docker
+#     network -> http://crowdsec:8080 (no host port needed).
+#   - pfsense: CrowdSec package on pfSense (10.10.0.1), over the LAN ->
+#     http://10.10.1.13:8088. That's why the LAPI is published on the host.
+#     The bind is 0.0.0.0 style, not 10.10.1.13:, because host-IP binds fail
+#     after an omv reboot (eno1 is DHCP, dockerd starts first).
+# Metrics (:6060) stay on 127.0.0.1 in the container (crowdsec-config-local).
+# No web UI, so no Traefik router.
+
+x-versions:
+  crowdsec-socket-proxy: &crowdsec-socket-proxy-version "wollomatic/socket-proxy:1.14.0"
+  crowdsec: &crowdsec-version "crowdsecurity/crowdsec:v1.8.2"
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # Read-only Docker API for the docker datasource, served as a unix socket.
+  # Directory /opt/docker/crowdsec/socket-proxy (65534:<docker gid>, 0750) is
+  # created by hand before the first deploy.
+  crowdsec-socket-proxy:
+    image: *crowdsec-socket-proxy-version
+    ipc: private
+    network_mode: none
+    command:
+      - '-loglevel=info'
+      - '-proxysocketendpoint=/run/socket-proxy/docker.sock'
+      - '-proxysocketendpointfilemode=0660'
+      # Only what the docker datasource calls (crowdsec v1.8.2,
+      # pkg/acquisition/modules/docker), one rule per endpoint: Info at
+      # start-up (swarm check; it fails to start without it), list and inspect
+      # to find `traefik`, events to see it restart, logs to follow it.
+      # Not containers/.*, which would also allow /archive and /export.
+      # Note: /logs can't be narrowed to one container (the path takes an ID),
+      # so the socket can read every container's logs.
+      - '-allowGET=/v1\..{1,2}/version'
+      - '-allowGET=/v1\..{1,2}/info'
+      - '-allowGET=/v1\..{1,2}/containers/json'
+      - '-allowGET=/v1\..{1,2}/containers/[^/]+/json'
+      - '-allowGET=/v1\..{1,2}/containers/[^/]+/logs'
+      - '-allowGET=/v1\..{1,2}/events'
+      - '-allowHEAD=/_ping'
+      - '-watchdoginterval=1200'
+      - '-stoponwatchdog'
+      - '-shutdowngracetime=10'
+      - '-allowhealthcheck'
+    restart: unless-stopped
+    read_only: true
+    mem_limit: 64M
+    healthcheck:
+      test: ["CMD", "./healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 2
+      start_period: 10s
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "65534:${DOCKER_SOCKET_GID}"
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /opt/docker/crowdsec/socket-proxy:/run/socket-proxy
+    logging: *default-logging
+    labels:
+      traefik.enable: "false"
+      wud.watch: "true"
+      wud.tag.include: '^\d+\.\d+\.\d+$$'
+      wud.link.changelog: "https://github.com/wollomatic/socket-proxy/releases/tag/$${major}.$${minor}.$${patch}"
+      wud.display.name: 'Docker Socket Proxy - CrowdSec'
+      wud.display.icon: 'mdi:connection'
+
+  crowdsec:
+    image: *crowdsec-version
+    container_name: crowdsec
+    ipc: private
+    restart: unless-stopped
+    # Runs as root (the image default), not as DOCKER_PUID:DOCKER_PGID.
+    # On first start docker_start.sh rsyncs /staging/etc/crowdsec into the
+    # config dir, and the image ships local_api_credentials.yaml in it as
+    # root:root 0600. A non-root user can't read that file, so rsync fails and
+    # set -e stops the entrypoint. It also installs hub items into
+    # /etc/crowdsec/hub on every start. cap_drop ALL still applies: root owns
+    # every file it writes here, so it needs no CHOWN or DAC_OVERRIDE. The
+    # docker socket (0660, group DOCKER_SOCKET_GID) is reached through
+    # group_add, not DAC_OVERRIDE. Ports 8080 and 6060 are > 1024. No cap_add.
+    user: "0:0"
+    group_add:
+      - "${DOCKER_SOCKET_GID}"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 384M
+    environment:
+      TZ: "${TZ}"
+      # Machine name of the local agent in `cscli machines list`.
+      CUSTOM_HOSTNAME: "r720-omv"
+      # The datasource and Traefik parser, plus CVE probes and generic HTTP
+      # scenarios. whitelist-good-actors keeps search crawlers, public DNS and
+      # CDNs (Cloudflare included, as a postoverflow) from being banned.
+      COLLECTIONS: >-
+        crowdsecurity/traefik
+        crowdsecurity/http-cve
+        crowdsecurity/base-http-scenarios
+        crowdsecurity/whitelist-good-actors
+      # SQLite on local disk: WAL avoids lock contention (LAPI vs agent).
+      USE_WAL: "true"
+      # Bouncers are registered at start only if the name doesn't exist yet,
+      # so changing a key later means `cscli bouncers delete <name>` and then a
+      # restart. Name = the part after BOUNCER_KEY_.
+      BOUNCER_KEY_traefik: "${CROWDSEC_BOUNCER_KEY_TRAEFIK}"
+      BOUNCER_KEY_pfsense: "${CROWDSEC_BOUNCER_KEY_PFSENSE}"
+    healthcheck:
+      test: ["CMD", "cscli", "lapi", "status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      # The first start downloads the hub index and data files.
+      start_period: 120s
+    depends_on:
+      crowdsec-socket-proxy:
+        condition: service_healthy
+    networks:
+      - traefik
+    ports:
+      # LAPI for the pfSense bouncer. The traefik bouncer uses crowdsec:8080
+      # on the docker network. Bouncers and agents need a key or credentials.
+      - "8088:8080"
+    # Copied in through the /etc/crowdsec bind when the container is CREATED,
+    # so the files also show up on the host (mode 0444). Compose does not hash
+    # configs: content: bump config.revision below in the same commit as any
+    # change, or the redeploy keeps the old container and files.
+    configs:
+      - source: crowdsec-acquis
+        target: /etc/crowdsec/acquis.yaml
+      - source: crowdsec-whitelist
+        target: /etc/crowdsec/parsers/s02-enrich/local-lan-cloudflare-whitelist.yaml
+      - source: crowdsec-config-local
+        target: /etc/crowdsec/config.yaml.local
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /opt/docker/crowdsec/crowdsec/config:/etc/crowdsec
+      - /opt/docker/crowdsec/crowdsec/data:/var/lib/crowdsec/data
+      # The directory, not the socket file: the proxy recreates the socket on
+      # every start, and a file bind would keep pointing at the old inode.
+      - /opt/docker/crowdsec/socket-proxy:/run/socket-proxy:ro
+    logging: *default-logging
+    labels:
+      config.revision: "1"
+      traefik.enable: "false"
+      wud.watch: "true"
+      wud.tag.include: '^v\d+\.\d+\.\d+$$'
+      wud.link.changelog: 'https://github.com/crowdsecurity/crowdsec/releases/tag/v$${major}.$${minor}.$${patch}'
+      wud.display.name: "CrowdSec"
+      wud.display.icon: "sh:crowdsec"
+
+configs:
+  # Replaces the image's dummy acquis.yaml. The docker datasource follows
+  # container `traefik` through the socket proxy and finds it again after a
+  # restart or recreate.
+  crowdsec-acquis:
+    content: |
+      source: docker
+      container_name:
+        - traefik
+      docker_host: unix:///run/socket-proxy/docker.sock
+      labels:
+        type: traefik
+  # Parser-stage whitelist: matching events are dropped before any scenario,
+  # so these never get a decision.
+  # - LAN 10.0.0.0/8: every VLAN (10.10/10.20/10.25/10.30/10.40/10.50/10.90/
+  #   10.110), the traefik docker network 10.55/16 (hairpinned containers),
+  #   and the internal scanner on 10.10.1.13 that probes /zabbix, /nagios etc.
+  # - Tailscale CGNAT 100.64.0.0/10; Docker pools 172.16/12 and 192.168/16.
+  # - Cloudflare edge ranges (https://www.cloudflare.com/ips/, 2026-12-04):
+  #   for CF-proxied requests Traefik's ClientHost is the edge, so banning
+  #   it would block every visitor using that PoP. The stock parser has no
+  #   way to read Cf-Connecting-Ip, so CF-proxied traffic is not analysed.
+  #   whitelist-good-actors' cdn-whitelist covers CF too (hub-updated).
+  crowdsec-whitelist:
+    content: |
+      name: local/lan-cloudflare-whitelist
+      description: "LAN, Tailscale, Docker and Cloudflare edge ranges"
+      whitelist:
+        reason: "LAN / Tailscale / Docker / Cloudflare edge"
+        ip:
+          - "::1"
+        cidr:
+          - "127.0.0.0/8"
+          - "10.0.0.0/8"
+          - "100.64.0.0/10"
+          - "172.16.0.0/12"
+          - "192.168.0.0/16"
+          - "fc00::/7"
+          - "fe80::/10"
+          - "173.245.48.0/20"
+          - "103.21.244.0/22"
+          - "103.22.200.0/22"
+          - "103.31.4.0/22"
+          - "141.101.64.0/18"
+          - "108.162.192.0/18"
+          - "190.93.240.0/20"
+          - "188.114.96.0/20"
+          - "197.234.240.0/22"
+          - "198.41.128.0/17"
+          - "162.158.0.0/15"
+          - "104.16.0.0/13"
+          - "104.24.0.0/14"
+          - "172.64.0.0/13"
+          - "131.0.72.0/22"
+          - "2400:cb00::/32"
+          - "2606:4700::/32"
+          - "2803:f800::/32"
+          - "2405:b500::/32"
+          - "2405:8100::/32"
+          - "2a06:98c0::/29"
+          - "2c0f:f248::/32"
+  # Merged over config.yaml. Metrics stay on loopback: in v1.8.2 pprof shares
+  # the :6060 listener (opt-in only from v1.8.3), and the traefik network is
+  # shared by every routed service. To scrape later, switch to 0.0.0.0 on
+  # >= v1.8.3 and reach it from Prometheus over a dedicated network.
+  crowdsec-config-local:
+    content: |
+      prometheus:
+        listen_addr: 127.0.0.1
+        listen_port: 6060
+
+networks:
+  traefik:
+    external: true

@@ -422,6 +422,27 @@ DOMAIN_NAME=[[DOMAIN_NAME]]
 ##
 
 [[stack]]
+name = "crowdsec"
+description = """
+CrowdSec security engine (agent + LAPI); reads Traefik's access log via a read-only socket proxy.
+LAPI: http://crowdsec:8080 (traefik network, Traefik bouncer), http://10.10.1.13:8088 (pfSense bouncer)"""
+tags = ["stacks"]
+[stack.config]
+server = "r720-omv"
+poll_for_updates = true
+git_account = "michal@gawronskikot.com"
+repo = "Dinth/komodo_library"
+run_directory = "r720-omv/crowdsec"
+environment = """
+TZ=[[TZ]]
+DOCKER_SOCKET_GID=[[DOCKER_SOCKET_GID]]
+CROWDSEC_BOUNCER_KEY_TRAEFIK='[[CROWDSEC_BOUNCER_KEY_TRAEFIK]]'
+CROWDSEC_BOUNCER_KEY_PFSENSE='[[CROWDSEC_BOUNCER_KEY_PFSENSE]]'
+"""
+
+##
+
+[[stack]]
 name = "dvinyl"
 description = """
 Physical media collection manager (vinyl, CDs, films, books, games, LEGO).
