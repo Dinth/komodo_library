@@ -1,0 +1,240 @@
+x-versions:
+  # One image for all four services (web app, worker and the two one-shots).
+  lore: &lore-version "ghcr.io/jatin-roopchandani/lore:0.4.0"
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Shared by every LORE service.
+x-lore-env: &lore-env
+  TZ: "${TZ}"
+  # Self-host mode: multi-user with password sign-in and an admin. It also
+  # implies LORE_MULTI_USER, so `lore mcp` refuses to start in this deployment.
+  LORE_SELFHOST: "1"
+  LORE_DATA_DIR: "/data"
+  # Set-password links are built from this. Cookies are Secure because it is
+  # https://. Its host is also added to the Host allow-list automatically, so
+  # LORE_ALLOWED_HOSTS isn't needed (localhost and IP literals always pass).
+  LORE_BASE_URL: "https://lore.${DOMAIN_NAME}"
+  # The client IP comes from X-Forwarded-For, for the sign-in rate limit.
+  LORE_TRUST_PROXY: "1"
+  # LORE_SESSION_SECRET / LORE_CSRF_SECRET / LORE_KEY_ENCRYPTION_KEY are left
+  # unset on purpose. In self-host mode LORE generates them on first start
+  # into /data/secrets.env (mode 600) and reads them back from there after
+  # that (lore/selfhost.py ensure_secrets). Back up /data, because the saved
+  # API keys can't be decrypted without that file. LORE_SETUP_CODE is unset
+  # too: a one-time code is printed in the `lore` log until the admin exists.
+
+# For the services that talk to Ollama (embeddings and the local LLM).
+x-lore-ai-env: &lore-ai-env
+  <<: *lore-env
+  # Embeddings (nomic-embed-text) come from the shared Ollama in the openwebui
+  # stack, not a bundled one.
+  LORE_OLLAMA_HOST: "http://ollama:11434"
+  # Fallback "AI provider for everyone": the local model on the shared Ollama.
+  # LORE checks in this order (lore/central/keys.py credentials_for):
+  #   1. a user's own key, saved under Settings
+  #   2. the provider saved on the Admin page ("AI provider for everyone"),
+  #      for example Gemini
+  #   3. these two variables, used only while nothing is saved in step 2
+  # To switch between Gemini and gemma, save Gemini on the Admin page, or
+  # remove it there to fall back to this model. Removing it deletes the row,
+  # so these variables apply again. The image's lore.toml routes every step
+  # (extraction, selection, synthesis, adjudication) to this remote model, so
+  # processing never falls back to qwen2.5:3b. Local requests stay at one at a
+  # time ([lore.llm] concurrency defaults to 1), because Ollama is shared.
+  LORE_LLM_BASE_URL: "http://ollama:11434/v1"
+  LORE_LLM_MODEL: "gemma4:12b-32k"
+
+services:
+  # The web app. Built-in multi-user auth (and KOSync/API clients), so no
+  # Authelia middleware in front of it.
+  lore:
+    image: *lore-version
+    command: ["lore", "ui", "--host", "0.0.0.0", "--port", "8000"]
+    container_name: lore
+    hostname: lore
+    ipc: private
+    restart: unless-stopped
+    # Non-root Python app (uid 10001), binds :8000, needs no capabilities.
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # The image creates a fixed lore user (uid/gid 10001) and ignores
+    # PUID/PGID, so this differs from ${DOCKER_PUID}. /opt/docker/lore/lore/data
+    # must be owned by 10001:10001 before the first deploy, or `migrate` can't
+    # create the database.
+    user: "10001:10001"
+    # Lets uid 10001 read group-readable books in the calibre library
+    # (owned by MEDIA_PUID:MEDIA_PGID, the same as calibre-web).
+    group_add:
+      - "${MEDIA_PGID}"
+    mem_limit: 2G
+    environment: *lore-ai-env
+    # The image's HEALTHCHECK probes http://127.0.0.1:8000/healthz.
+    depends_on:
+      lore-migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 20s
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /opt/docker/lore/lore/data:/data
+      # The calibre library, read-only, for adding books from the CLI. The web
+      # "Add book" upload copies the file into the user's inbox. A CLI ingest
+      # stores the /books path instead, so the book breaks if calibre later
+      # renames or moves it. `lore ingest` has no user flag: it writes to
+      # whichever library LORE_DATA_DIR points at (by default /data itself,
+      # which no web user sees). To add a book to a user's library (the id is
+      # a directory name under /data/users/):
+      #   docker exec -e LORE_DATA_DIR=/data/users/<user-id> lore \
+      #     lore ingest "/books/Author/Title (123)/Title - Author.epub" \
+      #     --world "Series name" --yes
+      # Then click Process on the book in the web UI. The worker reads the
+      # file from /books too, so it has the same mount.
+      - /Data/Ebooks:/books:ro
+    networks:
+      - lore
+      - traefik
+      # Egress only, no router and no labels. Embeddings and the local LLM go
+      # to http://ollama:11434, and ollama sits on the openwebui network with
+      # no other way in. In-network rather than through a public hostname, so
+      # the calls skip a WAN hairpin and Traefik's log.
+      - openwebui
+    logging: *default-logging
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "traefik"
+      traefik.http.routers.lore.rule: "Host(`lore.${DOMAIN_NAME}`)"
+      traefik.http.routers.lore.entrypoints: "websecure"
+      traefik.http.routers.lore.tls: "true"
+      traefik.http.routers.lore.tls.certresolver: "letsencrypt"
+      traefik.http.routers.lore.tls.domains[0].main: "${DOMAIN_NAME}"
+      traefik.http.routers.lore.tls.domains[0].sans: "*.${DOMAIN_NAME}"
+      # No buffering middleware in the chain: answers stream from /api/ask, and
+      # Traefik passes the response through unbuffered by default.
+      traefik.http.routers.lore.middlewares: "secHeaders@file"
+      traefik.http.services.lore.loadbalancer.server.port: "8000"
+      wud.watch: "true"
+      wud.tag.include: '^\d+\.\d+\.\d+$$'
+      # No GitHub Releases upstream. The git tags are v-prefixed (v0.4.0), but
+      # the image tags aren't.
+      wud.link.changelog: 'https://github.com/Jatin-Roopchandani/LORE/commits/v$${major}.$${minor}.$${patch}'
+      wud.display.name: "LORE"
+      wud.display.icon: "mdi-book-open-page-variant"
+
+  # Processes books one at a time from the queue the web app fills.
+  lore-worker:
+    image: *lore-version
+    command: ["lore", "worker"]
+    container_name: lore-worker
+    hostname: lore-worker
+    ipc: private
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Fixed uid in the image, see the lore service.
+    user: "10001:10001"
+    group_add:
+      - "${MEDIA_PGID}"
+    mem_limit: 4G
+    # EPUB/PDF parsing, chunking and the graph/vector loads run here.
+    cpus: 2.0
+    environment: *lore-ai-env
+    # No HTTP server here, so the image's /healthz probe would always fail.
+    healthcheck:
+      disable: true
+    depends_on:
+      lore-migrate:
+        condition: service_completed_successfully
+      lore-models:
+        condition: service_completed_successfully
+    # SIGTERM hands the running job back to the queue, so give it time.
+    stop_grace_period: 60s
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /opt/docker/lore/lore/data:/data
+      - /Data/Ebooks:/books:ro
+    networks:
+      - lore
+      # Egress only, to http://ollama:11434 (see the lore service).
+      - openwebui
+    logging: *default-logging
+    labels:
+      # Same image as `lore`, which is the one WUD watches.
+      wud.watch: "false"
+
+  # One-shot: brings the database up to this version, then exits.
+  lore-migrate:
+    image: *lore-version
+    command: ["lore", "migrate"]
+    container_name: lore-migrate
+    ipc: private
+    restart: "no"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Fixed uid in the image, see the lore service.
+    user: "10001:10001"
+    mem_limit: 512M
+    environment: *lore-env
+    healthcheck:
+      disable: true
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /opt/docker/lore/lore/data:/data
+    networks:
+      - lore
+    logging: *default-logging
+    labels:
+      wud.watch: "false"
+
+  # One-shot: makes sure the shared Ollama has the embedding model
+  # (nomic-embed-text, about 300 MB), pulling it through Ollama's API if it's
+  # missing. It pulls only the embedding model, never a chat model
+  # (lore/cli.py pull-models). It waits up to 300 s for Ollama to answer, and
+  # if it fails, the worker doesn't start.
+  lore-models:
+    image: *lore-version
+    command: ["lore", "pull-models"]
+    container_name: lore-models
+    ipc: private
+    restart: "no"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Fixed uid in the image, see the lore service.
+    user: "10001:10001"
+    mem_limit: 512M
+    environment: *lore-ai-env
+    healthcheck:
+      disable: true
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /opt/docker/lore/lore/data:/data
+    networks:
+      - lore
+      - openwebui
+    logging: *default-logging
+    labels:
+      wud.watch: "false"
+
+networks:
+  lore:
+    name: lore
+    driver: bridge
+    external: false
+  traefik:
+    external: true
+  # Owned by the openwebui stack (declared there with name/driver), so joined
+  # here as external. Deploy order matters only on a cold start: openwebui must
+  # have created it first.
+  openwebui:
+    external: true

@@ -363,6 +363,13 @@ NEXTCLOUD_CALDAV_PASSWORD_MICHAL=[[NEXTCLOUD_CALDAV_PASSWORD_MICHAL]]
 NEXTCLOUD_CALDAV_PASSWORD_PAULINA=[[NEXTCLOUD_CALDAV_PASSWORD_PAULINA]]
 PRICEBUDDY_TOKEN_MICHAL=[[PRICEBUDDY_TOKEN_MICHAL]]
 PRICEBUDDY_TOKEN_PAULINA=[[PRICEBUDDY_TOKEN_PAULINA]]
+FIREFLYIII_MICHAL_NORD_ID=[[FIREFLYIII_MICHAL_NORD_ID]]
+FIREFLYIII_MICHAL_NORD_KEY=[[FIREFLYIII_MICHAL_NORD_KEY]]
+FIREFLYIII_PAULINA_NORD_ID=[[FIREFLYIII_PAULINA_NORD_ID]]
+FIREFLYIII_PAULINA_NORD_KEY=[[FIREFLYIII_PAULINA_NORD_KEY]]
+SIGNAL_BOT_NUMBER=[[SIGNAL_BOT_NUMBER]]
+SIGNAL_MICHAL_ID=[[SIGNAL_MICHAL_ID]]
+SIGNAL_PAULINA_ID=[[SIGNAL_PAULINA_ID]]
 TZ=[[TZ]]
 CRONICLE_SECRET_KEY=[[CRONICLE_SECRET_KEY]]
 PFSENSE_BACKUP_USER=[[PFSENSE_BACKUP_USER]]
@@ -1014,6 +1021,26 @@ repo = "Dinth/komodo_library"
 run_directory = "r720-omv/languagetool"
 environment = """
 DOMAIN_NAME=[[DOMAIN_NAME]]
+"""
+
+##
+
+[[stack]]
+name = "lore"
+description = """
+LORE: AI e-book reader that builds a knowledge graph per book (multi-user).
+https://lore.wickhay.uk"""
+tags = ["stacks"]
+[stack.config]
+server = "r720-omv"
+poll_for_updates = true
+git_account = "michal@gawronskikot.com"
+repo = "Dinth/komodo_library"
+run_directory = "r720-omv/lore"
+environment = """
+TZ=[[TZ]]
+DOMAIN_NAME=[[DOMAIN_NAME]]
+MEDIA_PGID=[[MEDIA_PGID]]
 """
 
 ##

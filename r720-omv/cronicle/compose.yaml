@@ -61,6 +61,28 @@ services:
       FIREFLY_URL: "http://10.10.1.13:4747"
       FIREFLY_TOKEN_MICHAL: "${FIREFLYIII_MICHAL_ACCESS_TOKEN}"
       FIREFLY_TOKEN_PAULINA: "${FIREFLYIII_PAULINA_ACCESS_TOKEN}"
+      # firefly_import_status also checks the GoCardless link behind every
+      # import and warns on Signal. The data importer answers HTTP 200 even
+      # when the bank agreement has expired, so the job stays green while
+      # nothing imports - 8 of 11 links sat expired 2026-11-12..12-04 that way.
+      # It reads the requisition each import config names (mounts below) and
+      # asks GoCardless at most hourly, requisitions/agreements only - never
+      # the 4/day per-account endpoints. Same credentials the importers use.
+      GOCARDLESS_ID_MICHAL: "${FIREFLYIII_MICHAL_NORD_ID}"
+      GOCARDLESS_KEY_MICHAL: "${FIREFLYIII_MICHAL_NORD_KEY}"
+      GOCARDLESS_ID_PAULINA: "${FIREFLYIII_PAULINA_NORD_ID}"
+      GOCARDLESS_KEY_PAULINA: "${FIREFLYIII_PAULINA_NORD_KEY}"
+      FIREFLY_CONFIG_DIR_MICHAL: "/firefly_configs/michal"
+      FIREFLY_CONFIG_DIR_PAULINA: "/firefly_configs/paulina"
+      # Warn at 14 and 3 days before expiry and once on expiry, each user about
+      # their own banks only. Sent as the bot identity, like the Firefly shim,
+      # to personal numbers - never SIGNAL_TECH_ID, a shared group, since the
+      # messages name each user's banks.
+      FIREFLY_LINK_WARN_DAYS: "14,3"
+      SIGNAL_API_URL: "http://10.10.1.13:3162/v2/send"
+      SIGNAL_PHONE_NUMBER: "${SIGNAL_BOT_NUMBER}"
+      SIGNAL_MICHAL_ID: "${SIGNAL_MICHAL_ID}"
+      SIGNAL_PAULINA_ID: "${SIGNAL_PAULINA_ID}"
       # monica_upcoming builds the next birthdays/anniversaries for the Monica
       # tile. Monica has no Homepage widget and no endpoint that returns a flat
       # upcoming list, so the job walks /api/reminders and works out each next
@@ -171,6 +193,11 @@ services:
       # history by event and get_master_state has no timestamps, so the firefly
       # job reads the per-event history out of the store instead.
       - /opt/docker/homepage/status:/status
+      # firefly_import_status reads which GoCardless requisition each import
+      # uses. :ro - the importers own these; access is via the existing
+      # user:docker ACL on both directories (this container runs as docker).
+      - /Data/IT/filebrowser-data/users/michal/Michal-Documents/firefly_configurations:/firefly_configs/michal:ro
+      - /Data/IT/filebrowser-data/users/paulina/Paulina-Documents/firefly_configurations:/firefly_configs/paulina:ro
       - /etc/localtime:/etc/localtime:ro
     networks:
       - cronicle
