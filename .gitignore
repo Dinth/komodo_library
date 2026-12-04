@@ -8,3 +8,6 @@
 # Python bytecode from local syntax checks of the committed shim scripts.
 __pycache__/
 *.pyc
+
+# Gmail add-on (Google Apps Script) source: kept locally, never in this public repo.
+r720-omv/paperlessngx/gmail-addon/
