@@ -92,6 +92,14 @@ services:
       # On-demand "Preserve Video" (yt-dlp) per bookmark; automatic video
       # downloads stay off (CRAWLER_VIDEO_DOWNLOAD unset).
       CRAWLER_VIDEO_DOWNLOAD_ON_DEMAND: "true"
+      # Keep the page, not only its text: a single-file copy that still opens
+      # when the site is gone, and a screenshot of the whole page instead of
+      # the first screen.
+      CRAWLER_FULL_PAGE_ARCHIVE: "true"
+      CRAWLER_FULL_PAGE_SCREENSHOT: "true"
+      # A short summary of every new bookmark from the local text model
+      # (manual "Summarize" still works on older ones).
+      INFERENCE_ENABLE_AUTO_SUMMARIZATION: "true"
       # data dir is on local ext4, so WAL is safe (docs: not on network drives).
       DB_WAL_MODE: "true"
       # Default is debug; info still logs worker/crawler startup and failures.
