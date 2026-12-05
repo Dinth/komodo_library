@@ -240,11 +240,15 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: "${DVINYL_DB_PASS}"
     healthcheck:
       # ping needs no authentication.
+      # mongosh starts Node.js and opens five connections: about 1 s of CPU
+      # per run. Every 60 s once up (was a seventh of a core and ~370k log
+      # lines a day at 5 s); start_interval keeps start-up detection quick.
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
-      interval: 10s
+      interval: 60s
       timeout: 5s
       retries: 5
-      start_period: 20s
+      start_period: 60s
+      start_interval: 5s
     volumes:
       # Backrest's pre-backup hook also writes a consistent mongodump of this
       # container (name matches *mongo*) to /opt/docker/db-dumps.
