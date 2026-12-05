@@ -40,7 +40,10 @@ services:
     volumes:
       - /opt/docker/audiobookshelf/audiobookshelf_config:/config
       - /opt/docker/audiobookshelf/audiobookshelf_metadata:/metadata
-      - /Data/Ebooks/Audiobooks:/audiobooks:ro
+      # Read-write: metadata.json and cover.jpg are stored beside each book
+      # (storeMetadataWithItem/storeCoverWithItem), and the Embed metadata and
+      # M4B encoder tools rewrite the audio files. All three fail on :ro.
+      - /Data/Ebooks/Audiobooks:/audiobooks
       # Read-write: Audiobookshelf downloads podcast episodes into the
       # library folder itself, so :ro would fail every download.
       - /Data/Ebooks/Podcasts:/podcasts
@@ -56,7 +59,26 @@ services:
       traefik.http.routers.audiobookshelf.tls.certresolver: "letsencrypt"
       traefik.http.routers.audiobookshelf.tls.domains[0].main: "${DOMAIN_NAME}"
       traefik.http.routers.audiobookshelf.tls.domains[0].sans: "*.${DOMAIN_NAME}"
-      traefik.http.routers.audiobookshelf.middlewares: "secHeaders@file"
+      # secHeaders' baseline CSP plus what this app needs: Google's Cast
+      # sender script, which the web player loads when Chromecast is switched
+      # on in the server settings. Listed before secHeaders@file because the
+      # first middleware wins on response headers. Keep the baseline in sync
+      # with traefik_dynamic.yml.
+      traefik.http.middlewares.audiobookshelf-csp.headers.customresponseheaders.Content-Security-Policy: >-
+        default-src 'self' blob: data:;
+        script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data: https://www.gstatic.com;
+        style-src 'self' 'unsafe-inline' blob: data:;
+        img-src 'self' blob: data: https:;
+        font-src 'self' blob: data:;
+        object-src 'none';
+        frame-ancestors 'self';
+        connect-src 'self' https: wss: blob:;
+        form-action 'self';
+        media-src 'self' blob: data:;
+        worker-src 'self' blob: data:;
+        child-src 'self' blob: data:;
+        frame-src 'self' blob: data:
+      traefik.http.routers.audiobookshelf.middlewares: "audiobookshelf-csp,secHeaders@file"
       # Uploads can outlast websecure's 60s readTimeout (Traefik >=3.8).
       traefik.http.routers.audiobookshelf.respondingtimeouts.readtimeout: "1200s"
       traefik.http.services.audiobookshelf.loadbalancer.server.port: "80"
