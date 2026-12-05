@@ -30,13 +30,24 @@ services:
       # be filled in. The key signs the session cookie.
       BK_AUTHENTICATION_PASSWORD: "${BK_AUTHENTICATION_PASSWORD}"
       BK_AUTHENTICATION_KEY: "${BK_AUTHENTICATION_KEY}"
+      # Display options. Set here rather than in Admin > Live Settings so they
+      # survive a lost data/.env; the admin page shows them as locked.
+      BK_PURCHASE_CURRENCY: "£"
+      BK_TIMEZONE: "Europe/London"
+      BK_BRICKLINK_LINKS: "true"
+      BK_REBRICKABLE_LINKS: "true"
+      BK_SHOW_GRID_FILTERS: "true"
+      BK_SHOW_GRID_SORT: "true"
     healthcheck:
-      # sys.exit, not print: print() exits 0 whatever the status, so an HTTP 500
-      # still passed.
-      test: ["CMD", "python", "-c", "import sys, requests; r = requests.get('http://localhost:3333', timeout=4); sys.exit(r.status_code != 200)"]
-      interval: 10s
+      # urllib raises on any 4xx/5xx, so the exit code follows the status.
+      # Each run starts Python (about 0.5 s of CPU with requests loaded), so
+      # once up it is checked every minute; start_interval keeps start-up quick.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3333', timeout=4)"]
+      interval: 60s
       timeout: 5s
       retries: 3
+      start_period: 60s
+      start_interval: 5s
     volumes:
       # The four image/instruction folders are nested inside the data mount so
       # the container sees upstream's single-folder layout without moving
