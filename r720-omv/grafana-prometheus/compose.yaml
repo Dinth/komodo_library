@@ -8,6 +8,7 @@ x-versions:
   dcgm-exporter: &dcgm-exporter-version "nvidia/dcgm-exporter:4.8.0-4.10.0-distroless"
   blackbox-exporter: &blackbox-exporter-version "prom/blackbox-exporter:v0.29.1"
   snmp-exporter: &snmp-exporter-version "prom/snmp-exporter:v0.31.0"
+  adguard-exporter: &adguard-exporter-version "ghcr.io/henrywhitaker3/adguard-exporter:v1.2.3"
   # Follows :latest — Komodo auto_update redeploys it (stacks.toml auto_update_skip_services pins every other service). WUD off for it.
   mcp-grafana: &mcp-grafana-version "grafana/mcp-grafana:latest"
 
@@ -474,6 +475,50 @@ services:
       wud.display.name: "SNMP Exporter"
       wud.display.icon: "si:prometheus"
       wud.link.changelog: 'https://github.com/prometheus/snmp_exporter/releases/tag/v$${major}.$${minor}.$${patch}'
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+  # AdGuard Home (r230, 10.10.1.12:3000) has no /metrics of its own, so this
+  # reads its API (stats, status, the last 1000 query-log lines) and serves
+  # adguard_* metrics on :9618 for the "adguard" job in prometheus.yml.
+  # AdGuard has no API tokens: it signs in with the web-UI user, so the two
+  # ADGUARD_EXPORTER_* Komodo variables must exist before deploying (a missing
+  # [[VAR]] arrives as literal text and every scrape gets 401).
+  adguard-exporter:
+    container_name: adguard-exporter
+    image: *adguard-exporter-version
+    restart: unless-stopped
+    user: "${DOCKER_PUID}:${DOCKER_PGID}"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    environment:
+      TZ: "${TZ}"
+      ADGUARD_SERVERS: "http://10.10.1.12:3000"
+      ADGUARD_USERNAMES: "${ADGUARD_EXPORTER_USERNAME}"
+      ADGUARD_PASSWORDS: "${ADGUARD_EXPORTER_PASSWORD}"
+      # Each poll pulls 1000 query-log lines; once a minute is plenty for
+      # dashboards and keeps the load on AdGuard small.
+      INTERVAL: "60s"
+    hostname: adguard-exporter
+    ipc: private
+    mem_limit: 64M
+    networks:
+      - monitoring
+    ports: []
+    # No health check: the image is FROM scratch (no shell, wget or curl) and
+    # the binary has no probe mode. Prometheus' up{job="adguard"} covers it.
+    labels:
+      wud.watch: "true"
+      wud.tag.include: '^v\d+\.\d+\.\d+$$'
+      wud.display.name: "AdGuard Exporter"
+      wud.display.icon: "sh-adguard-home"
+      wud.link.changelog: 'https://github.com/henrywhitaker3/adguard-exporter/releases/tag/v$${major}.$${minor}.$${patch}'
     logging:
       driver: "json-file"
       options:

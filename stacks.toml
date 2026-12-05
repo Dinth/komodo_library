@@ -686,7 +686,7 @@ MEDIA_PGID=[[MEDIA_PGID]]
 [[stack]]
 name = "grafana-prometheus"
 description = """
-Monitoring: Grafana + Prometheus + exporters (node, cAdvisor, DCGM GPU, blackbox, SNMP, HA Bluetooth) + Grafana MCP.
+Monitoring: Grafana + Prometheus + exporters (node, cAdvisor, DCGM GPU, blackbox, SNMP, HA Bluetooth, AdGuard) + Grafana MCP.
 Grafana: https://grafana.wickhay.uk (LAN only)
 Grafana LAN: http://10.10.1.13:3003
 Prometheus: http://10.10.1.13:9090
@@ -698,7 +698,7 @@ poll_for_updates = true
 auto_update = true
 # Only mcp-grafana follows :latest; every other service is version-pinned and
 # upgraded deliberately (WUD), so skip them explicitly.
-auto_update_skip_services = ["grafana", "prometheus", "node-exporter", "cadvisor", "dcgm-exporter", "blackbox-exporter", "snmp-exporter", "ha-bluetooth-exporter"]
+auto_update_skip_services = ["grafana", "prometheus", "node-exporter", "cadvisor", "dcgm-exporter", "blackbox-exporter", "snmp-exporter", "ha-bluetooth-exporter", "adguard-exporter"]
 # ha-bluetooth-exporter is built by compose (python:3.13-slim). Build on every
 # deploy with a fresh base pull; rebuild-local-images (builds.toml) deploys
 # just that service weekly so base-image fixes land unattended.
@@ -721,6 +721,8 @@ SIGNAL_TECH_ID=[[SIGNAL_TECH_ID]]
 DOMAIN_NAME=[[DOMAIN_NAME]]
 GRAFANA_OIDC_CLIENT_SECRET=[[GRAFANA_OIDC_CLIENT_SECRET]]
 PROMETHEUS_HASS_TOKEN=[[PROMETHEUS_HASS_TOKEN]]
+ADGUARD_EXPORTER_USERNAME=[[ADGUARD_EXPORTER_USERNAME]]
+ADGUARD_EXPORTER_PASSWORD=[[ADGUARD_EXPORTER_PASSWORD]]
 """
 
 ##
