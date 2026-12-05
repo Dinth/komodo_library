@@ -79,23 +79,27 @@ services:
       WUD_WATCHER_R720OMV_HOST: wud-socket-proxy
       WUD_WATCHER_R720OMV_PORT: "2375"
       WUD_WATCHER_R720OMV_WATCHALL: "true"
-      WUD_WATCHER_R720OMV_WATCHEVENTS: "false"
-      WUD_WATCHER_R720OMV_CRON: '0 1 * * *'
+      # Docker events on (both proxies allow /events): when Komodo recreates a
+      # container WUD re-reads it, so a deployed update leaves the list and the
+      # metric within a minute instead of at the next scan.
+      WUD_WATCHER_R720OMV_WATCHEVENTS: "true"
+      # Twice a day: a container the registry rate-limits (GHCR/LSCR, most
+      # nights) is otherwise skipped for 24 h; WUD's own retry is 2 tries in 4 s.
+      WUD_WATCHER_R720OMV_CRON: '0 1,13 * * *'
       WUD_WATCHER_R230NIXOS_HOST: 10.10.1.12
       WUD_WATCHER_R230NIXOS_PORT: "2377"
       WUD_WATCHER_R230NIXOS_WATCHALL: "true"
-      WUD_WATCHER_R230NIXOS_WATCHEVENTS: "false"
+      WUD_WATCHER_R230NIXOS_WATCHEVENTS: "true"
       # Staggered 30 min after r720 so the two scans don't hit the same
       # registries at once; running together caused nightly GHCR/LSCR 429s.
-      WUD_WATCHER_R230NIXOS_CRON: '30 1 * * *'
+      WUD_WATCHER_R230NIXOS_CRON: '30 1,13 * * *'
       # Cool-down: only report a release once its image is 1.5 days old, so
       # quick follow-up patches (e.g. 9.0.0 -> 9.0.2 within a day) collapse
       # into one notification. Per-container override: wud.watch.delay.
       # WUD ages only the NEWEST tag: a project releasing faster than the
-      # delay never alerts (3d hid Firefly 6.7.10-6.7.15 for a week). With a
-      # nightly scan, 1.5d = 2nd night for images built before ~13:00 UTC,
-      # 3rd night after. Decimals are fine; an unparseable value silently
-      # means NO delay.
+      # delay never alerts (3d hid Firefly 6.7.10-6.7.15 for a week). With two
+      # scans a day, 1.5d means reported 1.5 to 2 days after the image was
+      # built. Decimals are fine; an unparseable value silently means NO delay.
       WUD_WATCHER_R720OMV_DELAY: "1.5d"
       WUD_WATCHER_R230NIXOS_DELAY: "1.5d"
       WUD_SERVER_FEATURE_DELETE: "false"
@@ -120,6 +124,10 @@ services:
       # Gitea provider, not custom: Gitea's registry needs the /v2/token
       # bearer handshake (anonymous is fine), which custom doesn't do (401).
       WUD_REGISTRY_GITEA_BRICKTRACKER_URL: "https://gitea.baerentsen.space"
+      # Microsoft's registry (CityVille's SQL Server) is not built in; without
+      # this every scan ends in "No Registry Provider found". It answers
+      # anonymously, so the generic provider needs only the URL.
+      WUD_REGISTRY_CUSTOM_MCR_URL: "https://mcr.microsoft.com"
       # Signal notification on update via WUD's native Signal trigger (added in
       # 8.4.0). It POSTs the same {message, number, recipients[]} body to
       # signal-cli-rest-api's /v2/send that the previous hand-rolled command
