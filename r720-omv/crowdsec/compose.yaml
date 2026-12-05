@@ -173,6 +173,10 @@ services:
         target: /etc/crowdsec/config.yaml.local
       - source: crowdsec-profiles
         target: /etc/crowdsec/profiles.yaml
+      - source: crowdsec-appsec-quiet
+        target: /etc/crowdsec/appsec-configs/local-appsec-no-per-request-alerts.yaml
+      - source: crowdsec-appsec-repeat-blocks
+        target: /etc/crowdsec/scenarios/local-appsec-repeat-blocks.yaml
       # "00-" so it runs first in s02-enrich, before geoip and the whitelist.
       - source: crowdsec-cloudflare-real-ip
         target: /etc/crowdsec/parsers/s02-enrich/00-local-cloudflare-real-ip.yaml
@@ -185,7 +189,7 @@ services:
       - /opt/docker/crowdsec/socket-proxy:/run/socket-proxy:ro
     logging: *default-logging
     labels:
-      config.revision: "3"
+      config.revision: "4"
       traefik.enable: "false"
       wud.watch: "true"
       wud.tag.include: '^v\d+\.\d+\.\d+$$'
@@ -240,7 +244,9 @@ configs:
       # (crowdsec:7422 on the traefik network; not published on the host).
       source: appsec
       listen_addr: 0.0.0.0:7422
-      appsec_config: crowdsecurity/appsec-default
+      appsec_configs:
+        - crowdsecurity/appsec-default
+        - local/appsec-no-per-request-alerts
       labels:
         type: appsec
   # Parser-stage whitelist: matching events are dropped before any scenario,
@@ -324,6 +330,40 @@ configs:
         - type: ban
           duration: 4h
       on_success: break
+  # AppSec creates one alert per blocked request by default: ~400/day of
+  # bots fetching /.git/config and /.env, which used up the console's free
+  # monthly alert quota in a day. CancelAlert() drops that alert but keeps
+  # the event, so the request is still blocked (403) and still feeds the
+  # scenarios below; bans and their alerts are unchanged.
+  crowdsec-appsec-quiet:
+    content: |
+      name: local/appsec-no-per-request-alerts
+      on_match:
+        - apply:
+            - CancelAlert()
+  # crowdsecurity/appsec-vpatch (distinct rule_name, capacity 1) only bans
+  # an IP that trips two DIFFERENT rules within 60s, so a bot repeating one
+  # probe was blocked forever but never banned. This bans on the 3rd
+  # blocked request within ~5 min, whatever the rule.
+  crowdsec-appsec-repeat-blocks:
+    content: |
+      type: leaky
+      name: local/appsec-repeat-blocks
+      description: "Repeated requests blocked by CrowdSec AppSec"
+      filter: "evt.Meta.log_type == 'appsec-block'"
+      groupby: evt.Meta.source_ip
+      capacity: 2
+      leakspeed: 100s
+      blackhole: 5m
+      labels:
+        service: http
+        confidence: 3
+        spoofable: 0
+        classification:
+          - attack.T1190
+        label: "Repeatedly blocked by CrowdSec AppSec"
+        behavior: "http:exploit"
+        remediation: true
   # Real client IP for Cloudflare-proxied sites (rss., trek.). When the TCP
   # peer (ClientHost) is a Cloudflare edge and the access log carries
   # Cf-Connecting-Ip (Traefik keeps that header), use it as source_ip. Only
