@@ -38,6 +38,12 @@ services:
     environment:
       DOMAIN: "cards.${DOMAIN_NAME}"
       SECURE_COOKIES: "True"
+      # Stay signed in on the phone: the app multiplies SESSION_COOKIE_AGE by
+      # 60, so it is in minutes (259200 = 180 days); the default is 30 minutes
+      # and ends at browser close, which put a password between the till and
+      # the card.
+      SESSION_COOKIE_AGE: "259200"
+      SESSION_EXPIRE_AT_BROWSER_CLOSE: "False"
       EXPIRY_THRESHOLD_DAYS: "90"
       TZ: "${TZ}"
       # VoucherVault's Celery broker. Unset, it falls back to
