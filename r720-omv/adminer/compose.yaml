@@ -19,23 +19,211 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    mem_limit: 256M
+    # Above PHP's memory_limit (adminer-php-ini below), so a large result ends
+    # in a readable PHP error instead of the kernel killing the container.
+    mem_limit: 512M
+    environment:
+      # Each name is a file in /var/www/html/plugins. Left out on purpose:
+      # dump-zip (this image has no zip module; gzip export is built in) and
+      # highlight-codemirror (pulls a script from a public CDN into the page
+      # where database passwords are typed, and secHeaders' CSP blocks it).
+      ADMINER_PLUGINS: "tables-filter edit-foreign enum-option dump-json dump-date table-structure row-numbers dark-switcher"
+      # The SQLite gate, read by adminer-sqlite below: the container name of
+      # the proxy and the Authelia group that may open the files.
+      ADMINER_SQLITE_PROXY: "traefik"
+      ADMINER_SQLITE_GROUP: "admins"
+    configs:
+      - source: adminer-php-ini
+        target: /usr/local/etc/php/conf.d/zz-memory.ini
+      # The entrypoint writes ADMINER_PLUGINS into the same folder as 001-…,
+      # 002-…; the folder has to stay writable, so these are single files.
+      - source: adminer-servers
+        target: /var/www/html/plugins-enabled/000-servers.php
+      - source: adminer-sqlite
+        target: /var/www/html/plugins-enabled/000-sqlite.php
     volumes:
       - /etc/localtime:/etc/localtime:ro
+      # Other stacks' SQLite files, read-only. The folder is mounted, not the
+      # file: a WAL database needs its -wal and -shm files beside it. Adding
+      # one = a line here + a line in FILES (adminer-sqlite) + config.revision.
+      # Not here: Authelia, CrowdSec, Signal, Open WebUI (credentials or
+      # private chats); BrickTracker, DVinyl (refuse a read-only open).
+      - /opt/docker/audiobookshelf/audiobookshelf_config:/sqlite/audiobookshelf:ro
+      - /opt/docker/babybuddy/babybuddy_data/data:/sqlite/babybuddy:ro
+      - /opt/docker/mediarr/bazarr_config/db:/sqlite/bazarr:ro
+      - /opt/docker/calibre-web/calibre-web_config:/sqlite/calibre-web:ro
+      - /opt/docker/mediarr/cleanuparr_config:/sqlite/cleanuparr:ro
+      - /opt/docker/frigate/frigate_storage:/sqlite/frigate:ro
+      - /opt/docker/grocy/grocy_data/data:/sqlite/grocy:ro
+      - /opt/docker/homebox/homebox/data:/sqlite/homebox:ro
+      - /opt/docker/jellyfin/jellyfin_config/data/data:/sqlite/jellyfin:ro
+      - /opt/docker/karakeep/karakeep_data:/sqlite/karakeep:ro
+      - /opt/docker/mediarr/lidarr_config:/sqlite/lidarr:ro
+      - /opt/docker/lore/lore/data:/sqlite/lore:ro
+      - /opt/docker/navidrome/navidrome_data:/sqlite/navidrome:ro
+      - /opt/docker/pinchflat/pinchflat_config/db:/sqlite/pinchflat:ro
+      - /opt/docker/mediarr/prowlarr_config:/sqlite/prowlarr:ro
+      - /opt/docker/mediarr/radarr_config:/sqlite/radarr:ro
+      - /opt/docker/scrutiny/scrutiny_config:/sqlite/scrutiny:ro
+      - /opt/docker/mediarr/seerr_config/db:/sqlite/seerr:ro
+      - /opt/docker/mediarr/sonarr_config:/sqlite/sonarr:ro
+      - /opt/docker/mediarr/sonobarr_config:/sqlite/sonobarr:ro
+      - /opt/docker/trek/trek_data:/sqlite/trek:ro
+      - /opt/docker/uptime-kuma/uptime-kuma_data:/sqlite/uptime-kuma:ro
+      - /opt/docker/vouchervault/vouchervault_db:/sqlite/vouchervault:ro
+      - /opt/docker/wud/wud_store:/sqlite/wud:ro
     ports:
+      # Kept for whatever on the LAN still uses it. Database passwords typed
+      # here travel in clear text; https://adminer.${DOMAIN_NAME} does not.
       - 9009:8080/tcp
     networks:
       - adminer
+      - traefik
+      # SQL Server only: see the note under networks: below.
+      - cityville
     logging: *default-logging
     labels:
+      # compose doesn't hash configs: content; bump this whenever one of the
+      # three configs below changes, to force a recreate.
+      config.revision: "1"
+      traefik.enable: "true"
+      traefik.http.routers.adminer.rule: "Host(`adminer.${DOMAIN_NAME}`)"
+      traefik.http.routers.adminer.entrypoints: "websecure"
+      traefik.http.routers.adminer.tls: "true"
+      traefik.http.routers.adminer.tls.certresolver: "letsencrypt"
+      traefik.http.routers.adminer.tls.domains[0].main: "${DOMAIN_NAME}"
+      traefik.http.routers.adminer.tls.domains[0].sans: "*.${DOMAIN_NAME}"
+      traefik.http.routers.adminer.middlewares: "secHeaders@file,authelia-auth@docker,lan-only@file"
+      traefik.http.services.adminer.loadbalancer.server.port: "8080"
       wud.display.name: "Adminer"
       wud.display.icon: "sh:adminer"
       wud.watch: "true"
       wud.tag.include: '^\d+\.\d+\.\d+$$'
       wud.link.changelog: "https://github.com/vrana/adminer/releases/tag/v$${major}.$${minor}.$${patch}"
 
+# PHP source: every $ is doubled so Compose passes it through literally.
+configs:
+  # The image ships memory_limit = 1G (0-upload_large_dumps.ini); this file
+  # sorts after it and wins.
+  adminer-php-ini:
+    content: |
+      memory_limit = 384M
+  adminer-servers:
+    content: |
+      <?php
+      // Login form: one pick-list instead of the driver and server fields.
+      // Label => container name on the "adminer" network + Adminer driver
+      // (server = MySQL/MariaDB, pgsql, mssql, sqlite). Nothing else can be
+      // opened, so Adminer cannot be pointed at a host outside this list.
+      require_once 'plugins/login-servers.php';
+
+      return new AdminerLoginServers([
+          'CityVille' => ['server' => 'cityville-mssql', 'driver' => 'mssql'],
+          'Dawarich' => ['server' => 'dawarich-postgis', 'driver' => 'pgsql'],
+          'Firefly III' => ['server' => 'fireflyiii-postgres', 'driver' => 'pgsql'],
+          'FreshRSS' => ['server' => 'freshrss-postgres', 'driver' => 'pgsql'],
+          'HarborGuard' => ['server' => 'harborguard-postgres', 'driver' => 'pgsql'],
+          'HealthLog' => ['server' => 'healthlog-postgres', 'driver' => 'pgsql'],
+          'HortusFox' => ['server' => 'hortusfox-mariadb', 'driver' => 'server'],
+          'Immich' => ['server' => 'immich-postgres', 'driver' => 'pgsql'],
+          'MISP' => ['server' => 'misp-mariadb', 'driver' => 'server'],
+          'Monica' => ['server' => 'monica-mariadb', 'driver' => 'server'],
+          'n8n' => ['server' => 'n8n-postgres', 'driver' => 'pgsql'],
+          'Nextcloud' => ['server' => 'nextcloud-postgres', 'driver' => 'pgsql'],
+          'Paperless-ngx' => ['server' => 'paperlessngx-postgres', 'driver' => 'pgsql'],
+          'Piped' => ['server' => 'piped-postgres', 'driver' => 'pgsql'],
+          'PriceBuddy' => ['server' => 'pricebuddy-mariadb', 'driver' => 'server'],
+          'PrintStream' => ['server' => 'printstream-db', 'driver' => 'pgsql'],
+          'RomM' => ['server' => 'romm-mariadb', 'driver' => 'server'],
+          'Scanopy' => ['server' => 'scanopy-postgres', 'driver' => 'pgsql'],
+          'Tandoor' => ['server' => 'tandoor-postgres', 'driver' => 'pgsql'],
+          'Yamtrack' => ['server' => 'yamtrack-postgres', 'driver' => 'pgsql'],
+          'SQLite app files' => ['server' => '', 'driver' => 'sqlite'],
+      ]);
+  adminer-sqlite:
+    content: |
+      <?php
+      /**
+       * The apps' SQLite files, mounted read-only under /sqlite.
+       *
+       * SQLite has no password of its own and port 9009 is open to the LAN, so
+       * these open only for a request that the proxy forwarded (peer address =
+       * ADMINER_SQLITE_PROXY) for a member of the Authelia group
+       * ADMINER_SQLITE_GROUP. Checked on every request; port 9009 never passes.
+       */
+      class AdminerSqliteAppFiles extends Adminer\Plugin
+      {
+          private const FILES = [
+              '/sqlite/audiobookshelf/absdatabase.sqlite',
+              '/sqlite/babybuddy/db.sqlite3',
+              '/sqlite/bazarr/bazarr.db',
+              '/sqlite/calibre-web/app.db',
+              '/sqlite/cleanuparr/cleanuparr.db',
+              '/sqlite/frigate/frigate.db',
+              '/sqlite/grocy/grocy.db',
+              '/sqlite/homebox/homebox.db',
+              '/sqlite/jellyfin/jellyfin.db',
+              '/sqlite/karakeep/db.db',
+              '/sqlite/lidarr/lidarr.db',
+              '/sqlite/lore/central.db',
+              '/sqlite/navidrome/navidrome.db',
+              '/sqlite/pinchflat/pinchflat.db',
+              '/sqlite/prowlarr/prowlarr.db',
+              '/sqlite/radarr/radarr.db',
+              '/sqlite/scrutiny/scrutiny.db',
+              '/sqlite/seerr/db.sqlite3',
+              '/sqlite/sonarr/sonarr.db',
+              '/sqlite/sonobarr/app.db',
+              '/sqlite/trek/travel.db',
+              '/sqlite/uptime-kuma/kuma.db',
+              '/sqlite/vouchervault/db.sqlite3',
+              '/sqlite/wud/wud.sqlite',
+          ];
+
+          private function viaProxyAsAdmin(): bool
+          {
+              $$group = (string) getenv('ADMINER_SQLITE_GROUP');
+              $$proxy = (string) getenv('ADMINER_SQLITE_PROXY');
+              if ($$group === '' || $$proxy === '') {
+                  return false;
+              }
+              $$peer = preg_replace('~^::ffff:~i', '', (string) ($$_SERVER['REMOTE_ADDR'] ?? ''));
+              $$groups = array_map('trim', explode(',', (string) ($$_SERVER['HTTP_REMOTE_GROUPS'] ?? '')));
+              return in_array($$peer, gethostbynamel($$proxy) ?: [], true) && in_array($$group, $$groups, true);
+          }
+
+          public function login($$login, $$password)
+          {
+              if (Adminer\DRIVER != 'sqlite') {
+                  return null; // every other driver: Adminer's own checks decide
+              }
+              if (!$$this->viaProxyAsAdmin()) {
+                  return 'SQLite files open only at the HTTPS address, for Authelia admins.';
+              }
+              $$db = (string) ($$_GET['db'] ?? '');
+              return $$db === '' || in_array($$db, self::FILES, true);
+          }
+
+          public function databases($$flush = true)
+          {
+              if (Adminer\DRIVER == 'sqlite') {
+                  return array_values(array_filter(self::FILES, 'is_readable'));
+              }
+              return null;
+          }
+      }
+
+      return new AdminerSqliteAppFiles();
+
 networks:
   adminer:
     name: adminer
     driver: bridge
     external: false
+  traefik:
+    external: true
+  # CityVille keeps SQL Server on an internal network so it has no route out
+  # (see that stack). Putting SQL Server on the adminer network would give it
+  # one, so Adminer joins CityVille's network instead of the reverse.
+  cityville:
+    external: true

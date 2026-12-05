@@ -258,7 +258,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    networks: [piped]
+    networks: [piped, adminer]
     logging: *default-logging
     labels:
       wud.watch: "true"
@@ -271,4 +271,6 @@ networks:
     name: piped
     driver: bridge
   traefik:
+    external: true
+  adminer:
     external: true

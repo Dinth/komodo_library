@@ -244,7 +244,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    networks: [secops]
+    networks: [secops, adminer]
     logging: *default-logging
     labels:
       # The r720-omv watcher runs WATCHALL=true, so this container is watched
@@ -350,3 +350,5 @@ networks:
   secops:
     name: secops
     driver: bridge
+  adminer:
+    external: true

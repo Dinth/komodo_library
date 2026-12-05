@@ -19,8 +19,10 @@ TZ=[[TZ]]
 [[stack]]
 name = "adminer"
 description = """
-Web database admin client (Postgres, MariaDB, ...).
-Web UI: http://10.10.1.13:9009"""
+Web database admin client: pick-list of the Postgres, MariaDB and SQL Server
+databases, plus the apps' SQLite files (read-only, HTTPS address only).
+Web UI: https://adminer.<domain> (Authelia, LAN only)
+Legacy: http://10.10.1.13:9009 (plain HTTP, no SQLite)"""
 tags = ["needs-improvement", "stacks"]
 [stack.config]
 server = "r720-omv"
@@ -28,6 +30,9 @@ poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/adminer"
+environment = """
+DOMAIN_NAME=[[DOMAIN_NAME]]
+"""
 
 ##
 

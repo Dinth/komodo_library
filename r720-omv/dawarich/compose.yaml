@@ -105,6 +105,7 @@ services:
       wud.display.icon: "sh-dawarich"
     networks:
       - dawarich
+      - adminer
     restart: unless-stopped
     volumes:
       - /opt/docker/dawarich/postgis_data:/var/lib/postgresql/data
@@ -238,4 +239,6 @@ networks:
     driver: bridge
     external: false
   traefik:
+    external: true
+  adminer:
     external: true

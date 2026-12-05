@@ -95,6 +95,7 @@ services:
       - /opt/docker/freshrss/freshrss_postgres-data:/var/lib/postgresql/18/docker
     networks:
       - freshrss
+      - adminer
     logging: *default-logging
     labels:
       wud.watch: "true"
@@ -198,4 +199,6 @@ networks:
     driver: bridge
   traefik:
     name: traefik
+    external: true
+  adminer:
     external: true

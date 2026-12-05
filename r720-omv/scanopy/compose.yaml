@@ -148,7 +148,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    networks: [scanopy]
+    networks: [scanopy, adminer]
     logging: *default-logging
     labels:
       wud.watch: "true"
@@ -204,3 +204,5 @@ networks:
   scanopy:
     name: scanopy
     driver: bridge
+  adminer:
+    external: true

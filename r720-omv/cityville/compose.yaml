@@ -260,7 +260,8 @@ networks:
   # App <-> SQL Server only. internal: no egress. Express can't opt out of
   # SQL Server's usage/diagnostic telemetry (Microsoft's mssql-conf docs), so
   # cutting the route is the only way to stop it. The app keeps egress through
-  # traefik.
+  # traefik. Adminer (its own stack) joins this network to reach SQL Server;
+  # SQL Server must not join Adminer's, which has a route out.
   cityville:
     name: cityville
     driver: bridge

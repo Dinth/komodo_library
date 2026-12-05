@@ -69,6 +69,7 @@ services:
       - /opt/docker/paperlessngx/postgres-data:/var/lib/postgresql/data
     networks:
       - paperlessngx
+      - adminer
     logging: *default-logging
     labels:
       wud.watch: "true"
@@ -392,4 +393,6 @@ networks:
     driver: bridge
     external: false
   traefik:
+    external: true
+  adminer:
     external: true
