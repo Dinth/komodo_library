@@ -64,7 +64,17 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    command: ['postgres']
+    # Sized for this 4 GB container on NVMe (stock: 128 MB buffers, planner
+    # costs for spinning disks). 1.3 GB of indexes on points; long map ranges
+    # gain most.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - effective_cache_size=3GB
+      - -c
+      - random_page_cost=1.1
     container_name: dawarich-postgis
     entrypoint: ['docker-entrypoint.sh']
     environment:
@@ -177,6 +187,17 @@ services:
       OIDC_PROVIDER_NAME: "Authelia"
       OIDC_AUTO_REGISTER: "false"
       OIDC_PKCE_ENABLED: "true"
+      # Mail (digests, password reset, Family invitations) through the Google
+      # Workspace SMTP relay, like Authelia and Nextcloud: it accepts r720's
+      # address without a login. Sender and greeting use the Workspace mail
+      # domain (Komodo var MAIL_DOMAIN), which has SPF/DKIM; DOMAIN_NAME has
+      # none. DOMAIN is the host the mails link to.
+      SMTP_SERVER: "smtp-relay.gmail.com"
+      SMTP_PORT: "587"
+      SMTP_AUTHENTICATION: "none"
+      SMTP_DOMAIN: "${MAIL_DOMAIN}"
+      SMTP_FROM: "Dawarich <dawarich@${MAIL_DOMAIN}>"
+      DOMAIN: "traces.${DOMAIN_NAME}"
       # 1.17+: Sidekiq runs inside this process. WEB_CONCURRENCY must be 0 -
       # every extra web worker would start its own set of job threads.
       # BACKGROUND_PROCESSING_CONCURRENCY is upstream's 2: the job threads now
