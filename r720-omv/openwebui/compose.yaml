@@ -873,7 +873,7 @@ services:
   # own data dir, memory and MCP set in its own
   # /zeroclaw-data/.zeroclaw/config.toml (configuration is NOT env-driven).
   # Traefik fronts the hostname with Authelia forward-auth (covered by the
-  # existing '*.wickhay.uk' rules), which is the ONLY authentication — ZeroClaw
+  # existing '*.${DOMAIN_NAME}' rules), which is the ONLY authentication — ZeroClaw
   # pairing is off on both instances. zeroclaw-selector (nginx) then routes on
   # the trusted Remote-User header: secHeaders strips any client-supplied
   # Remote-* and authelia-auth re-injects it from the session. Unmapped user ->

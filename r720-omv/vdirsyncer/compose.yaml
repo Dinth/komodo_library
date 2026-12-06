@@ -64,7 +64,8 @@ services:
       # own Google sync then pushes the change and Google refuses it with 400),
       # tries to email the attendees, and 500s on detached recurrence
       # instances.
-      VDIRSYNCER_NO_SCHEDULING_URLS: "nc.wickhay.uk/remote.php/dav/calendars/"
+      # Matched as a substring of the request URL; only Nextcloud has this path.
+      VDIRSYNCER_NO_SCHEDULING_URLS: "/remote.php/dav/calendars/"
     volumes:
       - /opt/docker/vdirsyncer/vdirsyncer_config/config:/vdirsyncer/config:ro
       - /opt/docker/vdirsyncer/vdirsyncer_status:/status

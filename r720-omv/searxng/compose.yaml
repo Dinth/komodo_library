@@ -162,7 +162,7 @@ services:
       traefik.http.routers.searxng.tls.certresolver: "letsencrypt"
       traefik.http.routers.searxng.tls.domains[0].main: "${DOMAIN_NAME}"
       traefik.http.routers.searxng.tls.domains[0].sans: "*.${DOMAIN_NAME}"
-      # Authelia forward-auth. Covered by the existing '*.wickhay.uk' rules:
+      # Authelia forward-auth. Covered by the existing '*.${DOMAIN_NAME}' rules:
       # one_factor from the local/tailscale networks, two_factor elsewhere.
       # Machine consumers must not use this router — OpenWebUI, ZeroClaw and
       # PriceBuddy all reach SearXNG at http://searxng:8080 over the traefik

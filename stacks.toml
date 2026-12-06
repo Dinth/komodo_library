@@ -39,7 +39,7 @@ DOMAIN_NAME=[[DOMAIN_NAME]]
 name = "anki-sync"
 description = """
 Anki sync server (official Rust anki-sync-server, own auth, no Authelia).
-https://anki.wickhay.uk"""
+https://anki.${DOMAIN_NAME}"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
@@ -61,7 +61,7 @@ ANKI_SYNC_USER2=[[ANKI_SYNC_USER2]]
 name = "audiobookshelf"
 description = """
 Audiobook & podcast server.
-https://audiobooks.wickhay.uk
+https://audiobooks.${DOMAIN_NAME}
 LAN: http://10.10.1.13:3378"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
@@ -82,7 +82,7 @@ HOMEPAGE_AUDIOBOOKSHELF_API=[[HOMEPAGE_AUDIOBOOKSHELF_API]]
 name = "authelia"
 description = """
 SSO / 2FA identity provider (OIDC + Traefik forward-auth for the other stacks).
-https://id.wickhay.uk"""
+https://id.${DOMAIN_NAME}"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
@@ -148,7 +148,7 @@ DOCKER_SOCKET_GID=131
 name = "babybuddy"
 description = """
 Baby care tracker (feeds, sleep, nappies).
-https://baby.wickhay.uk
+https://baby.${DOMAIN_NAME}
 LAN: http://10.10.1.13:3938"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
@@ -169,7 +169,7 @@ DOCKER_PGID=[[DOCKER_PGID]]
 name = "backblaze-personal-wine"
 description = """
 Backblaze Personal Backup client (Windows app under Wine) backing up /Data, plus a status exporter for Homepage.
-Web UI (noVNC): https://backblaze.wickhay.uk (Authelia, LAN only)"""
+Web UI (noVNC): https://backblaze.${DOMAIN_NAME} (Authelia, LAN only)"""
 tags = ["needs-improvement", "stacks"]
 [stack.config]
 server = "r720-omv"
@@ -233,7 +233,7 @@ SMB_BACKUP_PASS=[[SMB_BACKUP_PASS]]
 name = "boinc"
 description = """
 BOINC volunteer distributed-computing client.
-https://boinc.wickhay.uk (Authelia, LAN only)"""
+https://boinc.${DOMAIN_NAME} (Authelia, LAN only)"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
@@ -253,7 +253,7 @@ DOMAIN_NAME=[[DOMAIN_NAME]]
 name = "bricktracker"
 description = """
 LEGO set & parts collection tracker.
-https://bricktracker.wickhay.uk (Authelia)"""
+https://bricktracker.${DOMAIN_NAME} (Authelia)"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
@@ -294,7 +294,7 @@ TZ=[[TZ]]
 name = "calibre-web"
 description = """
 E-book library web reader (Calibre).
-https://calibre.wickhay.uk
+https://calibre.${DOMAIN_NAME}
 LAN: http://10.10.1.13:8083"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
@@ -317,7 +317,7 @@ HOMEPAGE_CALIBREWEB_PASS=[[HOMEPAGE_CALIBREWEB_PASS]]
 name = "cityville"
 description = """
 CityVille (2013) flash-game server: CityVilleDotnet + SQL Server Express, played in-browser via Ruffle.
-https://cityville.wickhay.uk (LAN + Tailscale only)"""
+https://cityville.${DOMAIN_NAME} (LAN + Tailscale only)"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
@@ -376,7 +376,7 @@ PFSENSE_BACKUP_ENC=[[PFSENSE_BACKUP_ENC]]
 name = "dawarich"
 description = """
 Location history / GPS timeline (Google Timeline alternative).
-https://traces.wickhay.uk
+https://traces.${DOMAIN_NAME}
 LAN: http://10.10.1.13:4745"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
@@ -447,7 +447,7 @@ APPRISE_ADMIN_PASSWORD=[[APPRISE_ADMIN_PASSWORD]]
 name = "dvinyl"
 description = """
 Physical media collection manager (vinyl, CDs, films, books, games, LEGO).
-https://vinyl.wickhay.uk"""
+https://vinyl.${DOMAIN_NAME}"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
@@ -494,10 +494,10 @@ EBUSD_MQTTPASS="[[MQTT_PASSWORD]]"
 name = "fireflyiii"
 description = """
 Firefly III personal finance manager + per-user bank data importers + MCP.
-https://finance.wickhay.uk
+https://finance.${DOMAIN_NAME}
 LAN: http://10.10.1.13:4747
-Data importer (Michal): https://finance-import.wickhay.uk (Authelia, LAN only)
-Data importer (Paulina): https://finance-import-paulina.wickhay.uk (Authelia, LAN only)
+Data importer (Michal): https://finance-import.${DOMAIN_NAME} (Authelia, LAN only)
+Data importer (Paulina): https://finance-import-paulina.${DOMAIN_NAME} (Authelia, LAN only)
 MCP: http://10.10.1.13:5137"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
@@ -583,7 +583,7 @@ FGC_PG_OTP_KEY=[[FGC_PG_OTP_KEY]]
 name = "freshrss"
 description = """
 RSS reader + RSS-Bridge (feeds for sites without RSS).
-https://rss.wickhay.uk
+https://rss.${DOMAIN_NAME}
 LAN: http://10.10.1.13:8020
 RSS-Bridge: http://10.10.1.13:4746"""
 tags = ["stacks"]
@@ -618,7 +618,7 @@ FRESHRSS_MOSYLE_COMPANY=[[FRESHRSS_MOSYLE_COMPANY]]
 name = "frigate"
 description = """
 CCTV NVR with object detection (TensorRT on the T4).
-https://cctv.wickhay.uk (Authelia)
+https://cctv.${DOMAIN_NAME} (Authelia)
 Authenticated UI: https://10.10.1.13:8971
 API (no auth, trusted VLANs): http://10.10.1.13:5000
 go2rtc: http://10.10.1.13:1984 / RTSP: rtsp://10.10.1.13:8554 / WebRTC: 10.10.1.13:8555"""
@@ -650,7 +650,7 @@ FRIGATE_FEEDBACK_TOKEN=[[FRIGATE_FEEDBACK_TOKEN]]
 name = "gogl-watcher"
 description = """
 Watches the GOG library and downloads installers to /Data/Games/GOG.
-https://gog.wickhay.uk (Authelia, LAN only)"""
+https://gog.${DOMAIN_NAME} (Authelia, LAN only)"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
@@ -670,7 +670,7 @@ MEDIA_PGID=[[MEDIA_PGID]]
 name = "grafana-prometheus"
 description = """
 Monitoring: Grafana + Prometheus + exporters (node, cAdvisor, DCGM GPU, blackbox, SNMP, HA Bluetooth, AdGuard) + Grafana MCP.
-Grafana: https://grafana.wickhay.uk (LAN only)
+Grafana: https://grafana.${DOMAIN_NAME} (LAN only)
 Grafana LAN: http://10.10.1.13:3003
 Prometheus: http://10.10.1.13:9090
 Grafana MCP: http://10.10.1.13:5133/mcp"""
@@ -714,7 +714,7 @@ ADGUARD_EXPORTER_PASSWORD=[[ADGUARD_EXPORTER_PASSWORD]]
 name = "grocy"
 description = """
 Grocery & household stock management + MCP.
-https://grocery.wickhay.uk
+https://grocery.${DOMAIN_NAME}
 LAN: http://10.10.1.13:9283
 MCP: http://10.10.1.13:5135/mcp"""
 tags = ["needs-improvement", "stacks"]
@@ -760,7 +760,7 @@ HARBORGUARD_DB_PASS=[[HARBORGUARD_DB_PASS]]
 name = "healthlog"
 description = """
 Personal health metrics log.
-https://health.wickhay.uk"""
+https://health.${DOMAIN_NAME}"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
@@ -785,7 +785,7 @@ HEALTHLOG_VAPID_PRIVATE_KEY=[[HEALTHLOG_VAPID_PRIVATE_KEY]]
 name = "homebox"
 description = """
 Home inventory (belongings, warranties, locations).
-https://inventory.wickhay.uk (Authelia)"""
+https://inventory.${DOMAIN_NAME} (Authelia)"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
@@ -807,7 +807,7 @@ DOCKER_PGID=[[DOCKER_PGID]]
 name = "homepage"
 description = """
 Start-page dashboards; the selector routes each Authelia user to their own board.
-https://fp.wickhay.uk (Authelia)
+https://fp.${DOMAIN_NAME} (Authelia)
 Michal: http://10.10.1.13:3008
 Paulina: http://10.10.1.13:3018"""
 tags = ["stacks"]
@@ -852,7 +852,7 @@ DOCKER_PGID=[[DOCKER_PGID]]
 name = "immich"
 description = """
 Photo & video library (Google Photos alternative) with ML search.
-https://photos.wickhay.uk
+https://photos.${DOMAIN_NAME}
 LAN: http://10.10.1.13:2283"""
 tags = ["stacks"]
 [stack.config]
@@ -899,7 +899,7 @@ UNPOLLER_UNIFI_PASS=[[UNPOLLER_UNIFI_PASS]]
 name = "jellyfin"
 description = """
 Media server (movies, TV, live TV).
-https://jf.wickhay.uk
+https://jf.${DOMAIN_NAME}
 LAN: http://10.10.1.13:8096 (HTTPS :8920)"""
 tags = ["needs-improvement", "stacks"]
 [stack.config]
@@ -923,7 +923,7 @@ HOMEPAGE_JELLYFIN_API=[[HOMEPAGE_JELLYFIN_API]]
 name = "karakeep"
 description = """
 Bookmark / read-it-later manager with AI tagging.
-https://keep.wickhay.uk
+https://keep.${DOMAIN_NAME}
 LAN: http://10.10.1.13:3000"""
 tags = ["stacks"]
 [stack.config]
@@ -952,7 +952,7 @@ TZ=[[TZ]]
 name = "kittygram"
 description = """
 Privacy-friendly Instagram frontend (locally built image).
-https://kittygram.wickhay.uk (Authelia)"""
+https://kittygram.${DOMAIN_NAME} (Authelia)"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
@@ -971,7 +971,7 @@ TZ=[[TZ]]
 name = "komodo"
 description = """
 Komodo Core (this deployment manager) + MongoDB.
-Web UI: https://komodo.wickhay.uk (LAN/Tailscale only)"""
+Web UI: https://komodo.${DOMAIN_NAME} (LAN/Tailscale only)"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
@@ -994,7 +994,7 @@ HOMEPAGE_KOMODO_PASSWORD=[[HOMEPAGE_KOMODO_PASSWORD]]
 name = "languagetool"
 description = """
 Grammar & spell-check server (LanguageTool API for browser plugins).
-https://spellcheck.wickhay.uk
+https://spellcheck.${DOMAIN_NAME}
 LAN: http://10.10.1.13:8010"""
 tags = ["needs-improvement", "stacks"]
 [stack.config]
@@ -1015,7 +1015,7 @@ DOMAIN_NAME=[[DOMAIN_NAME]]
 name = "lore"
 description = """
 LORE: AI e-book reader that builds a knowledge graph per book (multi-user).
-https://lore.wickhay.uk"""
+https://lore.${DOMAIN_NAME}"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
@@ -1083,7 +1083,7 @@ description = """
 All at http://10.10.1.13:<port>
 Sonarr 8989 / Radarr 7878 / Lidarr 8686 / Prowlarr 9696 / Bazarr 6767
 qBittorrent 8008 / Iplayarr 4404 / Cleanuparr 11011
-Except, via Traefik only: Seerr https://seerr.wickhay.uk / SuggestArr https://suggestarr.wickhay.uk (Authelia) / Sonobarr https://sonobarr.wickhay.uk (Authelia)"""
+Except, via Traefik only: Seerr https://seerr.${DOMAIN_NAME} / SuggestArr https://suggestarr.${DOMAIN_NAME} (Authelia) / Sonobarr https://sonobarr.${DOMAIN_NAME} (Authelia)"""
 tags = ["needs-improvement", "stacks"]
 [stack.config]
 server = "r720-omv"
@@ -1125,7 +1125,7 @@ LASTFM_API_SECRET=[[LASTFM_API_SECRET]]
 name = "monica"
 description = """
 Personal CRM (contacts, birthdays, relationships).
-https://monica.wickhay.uk
+https://monica.${DOMAIN_NAME}
 LAN: http://10.10.1.13:5435"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
@@ -1169,7 +1169,7 @@ TZ=[[TZ]]
 name = "n8n"
 description = """
 Workflow automation + n8n MCP.
-https://auto.wickhay.uk
+https://auto.${DOMAIN_NAME}
 LAN: http://10.10.1.13:5678
 MCP: http://10.10.1.13:5138"""
 tags = [
@@ -1204,7 +1204,7 @@ N8N_MCP_AUTH_TOKEN=[[N8N_MCP_AUTH_TOKEN]]
 name = "navidrome"
 description = """
 Music streaming server (Subsonic API).
-https://music.wickhay.uk
+https://music.${DOMAIN_NAME}
 LAN: http://10.10.1.13:4533"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
@@ -1245,9 +1245,9 @@ DOCKER_PGID=[[DOCKER_PGID]]
 name = "nextcloud"
 description = """
 Nextcloud (files, calendar, contacts) + Collabora Office + MCP.
-https://nc.wickhay.uk
+https://nc.${DOMAIN_NAME}
 LAN: http://10.10.1.13:1357
-Collabora: https://collabora.wickhay.uk
+Collabora: https://collabora.${DOMAIN_NAME}
 MCP: http://10.10.1.13:5136"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
@@ -1278,7 +1278,7 @@ COLLABORA_ADMIN_PASSWORD=[[COLLABORA_ADMIN_PASSWORD]]
 name = "omnitools"
 description = """
 Collection of browser-based utilities (image / PDF / text converters).
-https://omnitools.wickhay.uk (Authelia)
+https://omnitools.${DOMAIN_NAME} (Authelia)
 LAN: http://10.10.1.13:8586"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
@@ -1332,10 +1332,10 @@ OPENTTD_RCON_PASSWORD=[[OPENTTD_RCON_PASSWORD]]
 name = "openwebui"
 description = """
 Local AI: Open WebUI chat + Ollama (T4 GPU) + ComfyUI image gen + Pipelines + Crawl4AI + ZeroClaw Signal assistants.
-Open WebUI: https://ai.wickhay.uk
+Open WebUI: https://ai.${DOMAIN_NAME}
 Open WebUI LAN: http://10.10.1.13:3311
 Ollama API: http://10.10.1.13:11434 (via metrics proxy; direct :11435)
-ZeroClaw: https://zeroclaw.wickhay.uk (Authelia)"""
+ZeroClaw: https://zeroclaw.${DOMAIN_NAME} (Authelia)"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
 server = "r720-omv"
@@ -1359,7 +1359,7 @@ OPENWEBUI_CRAWL4AI_API_TOKEN=[[OPENWEBUI_CRAWL4AI_API_TOKEN]]
 name = "paperlessngx"
 description = """
 Document management with OCR (scans, bills, letters).
-https://papers.wickhay.uk
+https://papers.${DOMAIN_NAME}
 LAN: http://10.10.1.13:8583"""
 tags = ["stacks"]
 [stack.config]
@@ -1405,9 +1405,9 @@ DOMAIN_NAME=[[DOMAIN_NAME]]
 name = "piped"
 description = """
 Privacy-friendly YouTube frontend.
-https://piped.wickhay.uk (Authelia)
+https://piped.${DOMAIN_NAME} (Authelia)
 LAN: http://10.10.1.13:4551
-API: https://pipedapi.wickhay.uk / proxy: https://pipedproxy.wickhay.uk (trusted VLANs)"""
+API: https://pipedapi.${DOMAIN_NAME} / proxy: https://pipedproxy.${DOMAIN_NAME} (trusted VLANs)"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
@@ -1433,7 +1433,7 @@ PIPED_DB_PASS=[[PIPED_DB_PASS]]
 name = "pricebuddy"
 description = """
 Online shop price tracker with drop alerts.
-https://prices.wickhay.uk"""
+https://prices.${DOMAIN_NAME}"""
 tags = ["needs-improvement", "stacks"]
 [stack.config]
 server = "r720-omv"
@@ -1458,7 +1458,7 @@ TZ=[[TZ]]
 name = "printstream"
 description = """
 Bambu Lab 3D-printer monitor / controller + slicer.
-https://print.wickhay.uk (Authelia)"""
+https://print.${DOMAIN_NAME} (Authelia)"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
@@ -1481,10 +1481,10 @@ DOMAIN_NAME=[[DOMAIN_NAME]]
 name = "romm"
 description = """
 ROM library manager & in-browser emulation, plus streamed PCSX2 / Dolphin.
-https://emu.wickhay.uk
+https://emu.${DOMAIN_NAME}
 LAN: http://10.10.1.13:4040
-PCSX2: https://emu-pcsx2.wickhay.uk (LAN only)
-Dolphin: https://emu-dolphin.wickhay.uk (LAN only)"""
+PCSX2: https://emu-pcsx2.${DOMAIN_NAME} (LAN only)
+Dolphin: https://emu-dolphin.${DOMAIN_NAME} (LAN only)"""
 tags = ["needs-improvement", "stacks"]
 [stack.config]
 server = "r720-omv"
@@ -1560,7 +1560,7 @@ SIGNAL_TECH_ID=[[SIGNAL_TECH_ID]]
 name = "searxng"
 description = """
 Private metasearch engine.
-https://search.wickhay.uk (Authelia)"""
+https://search.${DOMAIN_NAME} (Authelia)"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
 server = "r720-omv"
@@ -1649,7 +1649,7 @@ APPRISE_ADMIN_PASSWORD=[[APPRISE_ADMIN_PASSWORD]]
 name = "tandoor"
 description = """
 Recipe manager & meal planner + MCP.
-https://recipes.wickhay.uk
+https://recipes.${DOMAIN_NAME}
 LAN: http://10.10.1.13:1244
 MCP: http://10.10.1.13:5139/mcp (bearer)"""
 tags = [
@@ -1679,9 +1679,9 @@ DOMAIN_NAME=[[DOMAIN_NAME]]
 [[stack]]
 name = "traefik"
 description = """
-Reverse proxy & TLS (Let's Encrypt via Cloudflare DNS) for *.wickhay.uk; also owns the LAN ports of auth-less services and the Wazuh agent ports (9514/9515).
-Dashboard: https://traefik.wickhay.uk (Authelia, LAN only)
-Also routes: https://home.wickhay.uk -> Home Assistant, https://edr.wickhay.uk -> Wazuh"""
+Reverse proxy & TLS (Let's Encrypt via Cloudflare DNS) for *.${DOMAIN_NAME}; also owns the LAN ports of auth-less services and the Wazuh agent ports (9514/9515).
+Dashboard: https://traefik.${DOMAIN_NAME} (Authelia, LAN only)
+Also routes: https://home.${DOMAIN_NAME} -> Home Assistant, https://edr.${DOMAIN_NAME} -> Wazuh"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
 server = "r720-omv"
@@ -1705,7 +1705,7 @@ CROWDSEC_BOUNCER_KEY_TRAEFIK='[[CROWDSEC_BOUNCER_KEY_TRAEFIK]]'
 name = "trek"
 description = """
 Trip planner & travel journal.
-https://trek.wickhay.uk"""
+https://trek.${DOMAIN_NAME}"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
@@ -1728,8 +1728,8 @@ TREK_MAIL_WEBHOOK_SECRET=[[TREK_MAIL_WEBHOOK_SECRET]]
 name = "tvheadend"
 description = """
 TV streaming server (DVB-T2 / DVB-S2 tuners) + OSCam card server.
-TVHeadend: https://tvh.wickhay.uk (Authelia)
-OSCam: https://oscam.wickhay.uk (Authelia, LAN only)"""
+TVHeadend: https://tvh.${DOMAIN_NAME} (Authelia)
+OSCam: https://oscam.${DOMAIN_NAME} (Authelia, LAN only)"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
@@ -1819,7 +1819,7 @@ VDIRSYNCER_SYNC_INTERVAL=900
 name = "vouchervault"
 description = """
 Gift card / voucher / loyalty card wallet.
-https://cards.wickhay.uk
+https://cards.${DOMAIN_NAME}
 LAN: http://10.10.1.13:8077"""
 tags = ["needs-improvement", "stacks"]
 [stack.config]
@@ -1842,7 +1842,7 @@ VOUCHERVAULT_OIDC_CLIENT_SECRET=[[VOUCHERVAULT_OIDC_CLIENT_SECRET]]
 name = "wud"
 description = """
 What's Up Docker: watches container images for updates (r720-omv + r230-nixos).
-https://wud.wickhay.uk (LAN only)"""
+https://wud.${DOMAIN_NAME} (LAN only)"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
@@ -1887,7 +1887,7 @@ DOCKER_SOCKET_GID=131
 name = "yamtrack"
 description = """
 Media tracker (shows, movies, games, books).
-https://mediatracker.wickhay.uk
+https://mediatracker.${DOMAIN_NAME}
 LAN: http://10.10.1.13:5743"""
 tags = ["stacks"]
 [stack.config]
