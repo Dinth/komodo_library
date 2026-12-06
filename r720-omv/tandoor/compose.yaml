@@ -220,6 +220,12 @@ services:
     security_opt:
       - no-new-privileges:true
     mem_limit: 512M
+    # NVMe, not a spinning disk: the default random_page_cost of 4 steers the
+    # planner towards reading whole tables (81k recipes).
+    command:
+      - postgres
+      - -c
+      - random_page_cost=1.1
     environment:
       TZ: "${TZ}"
       POSTGRES_DB: "tandoor"
