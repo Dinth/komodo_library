@@ -26,7 +26,6 @@ Legacy: http://10.10.1.13:9009 (plain HTTP, no SQLite)"""
 tags = ["needs-improvement", "stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/adminer"
@@ -44,7 +43,6 @@ https://anki.wickhay.uk"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/anki-sync"
@@ -68,7 +66,6 @@ LAN: http://10.10.1.13:3378"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/audiobookshelf"
@@ -89,7 +86,6 @@ https://id.wickhay.uk"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/authelia"
@@ -157,7 +153,6 @@ LAN: http://10.10.1.13:3938"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/babybuddy"
@@ -200,7 +195,6 @@ Web UI: http://10.10.1.13:9898"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/backrest"
@@ -221,7 +215,6 @@ Web UI: http://10.10.1.12:9898"""
 tags = ["stacks"]
 [stack.config]
 server = "r230-nixos"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r230-nixos/backrest"
@@ -264,7 +257,6 @@ https://bricktracker.wickhay.uk (Authelia)"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/bricktracker"
@@ -313,7 +305,6 @@ LAN: http://10.10.1.13:8083"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/calibre-web"
@@ -336,7 +327,6 @@ https://cityville.wickhay.uk (LAN + Tailscale only)"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/cityville"
@@ -359,7 +349,6 @@ Note: runs as DOCKER_PUID since 2026-09-21"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/cronicle"
@@ -398,7 +387,6 @@ LAN: http://10.10.1.13:4745"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/dawarich"
@@ -427,7 +415,6 @@ Threat feed: http://10.10.1.13:19000"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/deceptifeed"
@@ -446,7 +433,6 @@ LAPI: http://crowdsec:8080 (traefik network, Traefik bouncer), http://10.10.1.13
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/crowdsec"
@@ -468,7 +454,6 @@ https://vinyl.wickhay.uk"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/dvinyl"
@@ -499,7 +484,6 @@ No UI."""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
 server = "r230-nixos"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r230-nixos/ebusd"
@@ -522,7 +506,6 @@ MCP: http://10.10.1.13:5137"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 # fireflyiii-signal-shim is built by compose (python:3.13-slim). Build on
 # every deploy with a fresh base pull; rebuild-local-images (builds.toml)
 # deploys just that service weekly so base-image fixes land unattended.
@@ -645,7 +628,6 @@ go2rtc: http://10.10.1.13:1984 / RTSP: rtsp://10.10.1.13:8554 / WebRTC: 10.10.1.
 tags = ["stacks", "needs-improvement"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 # frigate-signal-feedback is built by compose (python:3.13-slim). Build on
 # every deploy with a fresh base pull; rebuild-local-images (builds.toml)
 # deploys just that service weekly so base-image fixes land unattended.
@@ -675,7 +657,6 @@ https://gog.wickhay.uk (Authelia, LAN only)"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/gogl-watcher"
@@ -742,7 +723,6 @@ MCP: http://10.10.1.13:5135/mcp"""
 tags = ["needs-improvement", "stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/grocy"
@@ -765,7 +745,6 @@ Web UI: http://10.10.1.13:3005"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 # No auto_update: harborguard is digest-pinned (WUD reports new digests) and
 # the rest are version tags, so the only thing auto_update could ever do
 # here is bounce postgres when its -alpine tag is rebuilt in place.
@@ -788,7 +767,6 @@ https://health.wickhay.uk"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/healthlog"
@@ -838,7 +816,6 @@ Paulina: http://10.10.1.13:3018"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/homepage"
@@ -859,7 +836,6 @@ Web UI: http://10.10.1.13:4142"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/hortusfox"
@@ -884,7 +860,6 @@ LAN: http://10.10.1.13:2283"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/immich"
@@ -1003,7 +978,6 @@ Web UI: https://komodo.wickhay.uk (LAN/Tailscale only)"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/komodo"
@@ -1048,7 +1022,6 @@ https://lore.wickhay.uk"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/lore"
@@ -1117,7 +1090,6 @@ Except, via Traefik only: Seerr https://seerr.wickhay.uk / SuggestArr https://su
 tags = ["needs-improvement", "stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/mediarr"
@@ -1161,7 +1133,6 @@ LAN: http://10.10.1.13:5435"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/monica"
@@ -1220,7 +1191,6 @@ LAN: http://10.10.1.13:4533"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/navidrome"
@@ -1295,7 +1265,6 @@ LAN: http://10.10.1.13:8586"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/omnitools"
@@ -1330,7 +1299,6 @@ Console: docker attach openttd"""
 tags = ["needs-improvement", "stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/openttd"
@@ -1353,7 +1321,6 @@ ZeroClaw: https://zeroclaw.wickhay.uk (Authelia)"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/openwebui"
@@ -1379,7 +1346,6 @@ LAN: http://10.10.1.13:8583"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/paperlessngx"
@@ -1453,7 +1419,6 @@ https://prices.wickhay.uk"""
 tags = ["needs-improvement", "stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/pricebuddy"
@@ -1505,7 +1470,6 @@ Dolphin: https://emu-dolphin.wickhay.uk (LAN only)"""
 tags = ["needs-improvement", "stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/romm"
@@ -1559,7 +1523,6 @@ Web UI: http://10.10.1.13:93"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/scrutiny"
@@ -1649,7 +1612,6 @@ Apprise: internal only, http://apprise:8000 on the signal-rest-api network"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/signal-rest-api"
@@ -1678,7 +1640,6 @@ tags = [
 ]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/tandoor"
@@ -1704,7 +1665,6 @@ Also routes: https://home.wickhay.uk -> Home Assistant, https://edr.wickhay.uk -
 tags = ["stacks", "needs-improvement"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/traefik"
@@ -1803,7 +1763,6 @@ Web UI: http://10.10.1.13:3001"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/uptime-kuma"
@@ -1845,7 +1804,6 @@ LAN: http://10.10.1.13:8077"""
 tags = ["needs-improvement", "stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/vouchervault"
@@ -1913,7 +1871,6 @@ LAN: http://10.10.1.13:5743"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
 # No auto_update: every image here is version-pinned (WUD handles upgrades),
 # so the only thing auto_update could do is bounce postgres/valkey when
 # their -alpine tags are rebuilt in place.
