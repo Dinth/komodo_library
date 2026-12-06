@@ -115,7 +115,22 @@ services:
       traefik.http.routers.fireflyiii.tls.certresolver: letsencrypt
       traefik.http.routers.fireflyiii.tls.domains[0].main: "${DOMAIN_NAME}"
       traefik.http.routers.fireflyiii.tls.domains[0].sans: "*.${DOMAIN_NAME}"
-      traefik.http.routers.fireflyiii.middlewares: "secHeaders@file"
+      # The web login sits behind Authelia (one factor at home and on
+      # Tailscale, two factors elsewhere). Firefly's own pages call /api/v1
+      # with the session cookie, so they go through Authelia too.
+      traefik.http.routers.fireflyiii.middlewares: "secHeaders@file,authelia-auth@docker"
+      # Token clients (personal access tokens, e.g. scripts on the desktop and
+      # phone apps) send "Authorization: Bearer"; Authelia would answer those
+      # with its sign-in page, so they keep a router of their own without it,
+      # exactly as before. The importers, MCP server and Cronicle don't come
+      # through Traefik at all (fireflyiii:8080 / port 4747).
+      traefik.http.routers.fireflyiii-token.entrypoints: websecure
+      traefik.http.routers.fireflyiii-token.rule: Host(`finance.${DOMAIN_NAME}`) && HeaderRegexp(`Authorization`, `^Bearer .+`)
+      traefik.http.routers.fireflyiii-token.priority: "200"
+      traefik.http.routers.fireflyiii-token.tls: "true"
+      traefik.http.routers.fireflyiii-token.tls.certresolver: letsencrypt
+      traefik.http.routers.fireflyiii-token.middlewares: "secHeaders@file"
+      traefik.http.routers.fireflyiii-token.service: fireflyiii
       traefik.http.services.fireflyiii.loadbalancer.server.port: "8080"
       wud.watch: "true"
       wud.tag.include: '^version-\d+\.\d+\.\d+$$'
