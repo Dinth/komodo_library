@@ -123,7 +123,7 @@ services:
       traefik.http.routers.lore.tls.domains[0].sans: "*.${DOMAIN_NAME}"
       # No buffering middleware in the chain: answers stream from /api/ask, and
       # Traefik passes the response through unbuffered by default.
-      traefik.http.routers.lore.middlewares: "secHeaders@file"
+      traefik.http.routers.lore.middlewares: "secHeaders@file,compress-text@docker"
       traefik.http.services.lore.loadbalancer.server.port: "8000"
       wud.watch: "true"
       wud.tag.include: '^\d+\.\d+\.\d+$$'

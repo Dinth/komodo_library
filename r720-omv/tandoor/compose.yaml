@@ -132,7 +132,7 @@ services:
         worker-src 'self' blob: data:;
         child-src 'self' blob: data:;
         frame-src 'self' blob: data:
-      traefik.http.routers.tandoor.middlewares: "tandoor-csp,secHeaders@file"
+      traefik.http.routers.tandoor.middlewares: "tandoor-csp,secHeaders@file,compress-text@docker"
       traefik.http.services.tandoor.loadbalancer.server.port: "80"
       wud.watch: "true"
       wud.display.name: "Tandoor"

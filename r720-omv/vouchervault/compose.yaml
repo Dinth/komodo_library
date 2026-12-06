@@ -96,7 +96,7 @@ services:
       traefik.http.routers.vouchervault.tls.certresolver: "letsencrypt"
       traefik.http.routers.vouchervault.tls.domains[0].main: "${DOMAIN_NAME}"
       traefik.http.routers.vouchervault.tls.domains[0].sans: "*.${DOMAIN_NAME}"
-      traefik.http.routers.vouchervault.middlewares: "secHeaders@file"
+      traefik.http.routers.vouchervault.middlewares: "secHeaders@file,compress-text@docker"
       traefik.http.services.vouchervault.loadbalancer.server.port: "8000"
       wud.watch: "true"
       wud.tag.include: '^\d+\.\d+\.\d+$$'

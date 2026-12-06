@@ -344,6 +344,11 @@ services:
       traefik.http.middlewares.trusted-allowlist.ipallowlist.sourcerange: "10.10.0.0/16,10.40.0.0/16,100.64.0.0/10,10.55.0.1/32,172.16.0.0/12,192.168.0.0/16,10.224.0.0/12,169.254.0.0/16"
       traefik.tcp.middlewares.trusted-allowlist-tcp.ipallowlist.sourcerange: "10.10.0.0/16,10.40.0.0/16,100.64.0.0/10,10.55.0.1/32,172.16.0.0/12,192.168.0.0/16,10.224.0.0/12,169.254.0.0/16"
       traefik.http.middlewares.mcp-allowlist.ipallowlist.sourcerange: "10.40.0.0/16,10.10.0.1/32,10.55.0.1/32,100.64.0.0/10,172.16.0.0/12,192.168.0.0/16,10.224.0.0/12,169.254.0.0/16"
+      # Gzip/brotli for apps that send their pages uncompressed (Baby Buddy,
+      # Dawarich, Calibre-Web, VoucherVault, Lore, Tandoor). Text only, so
+      # streams, images and downloads pass untouched; answers the app already
+      # compressed are left alone. Mostly matters for phones on mobile data.
+      traefik.http.middlewares.compress-text.compress.includedcontenttypes: "text/html,text/css,text/javascript,application/javascript,application/json,image/svg+xml"
       # --- CrowdSec bouncer (attached to web + websecure, see entrypoints) ---
       # Stream mode: pulls the decision list from the LAPI (crowdsec stack, same
       # traefik network) every 60s and checks each request in memory, so a

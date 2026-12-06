@@ -64,7 +64,7 @@ services:
       traefik.http.routers.babybuddy.tls.certresolver: "letsencrypt"
       traefik.http.routers.babybuddy.tls.domains[0].main: "${DOMAIN_NAME}"
       traefik.http.routers.babybuddy.tls.domains[0].sans: "*.${DOMAIN_NAME}"
-      traefik.http.routers.babybuddy.middlewares: "secHeaders@file"
+      traefik.http.routers.babybuddy.middlewares: "secHeaders@file,compress-text@docker"
       traefik.http.services.babybuddy.loadbalancer.server.port: "8000"
       wud.watch: "true"
       wud.tag.include: '^v?\d+\.\d+\.\d+$$'
