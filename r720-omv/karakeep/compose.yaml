@@ -125,9 +125,13 @@ services:
       OAUTH_CLIENT_ID: "karakeep"
       OAUTH_CLIENT_SECRET: "${KARAKEEP_OAUTH_CLIENT_SECRET}"
       OAUTH_PROVIDER_NAME: "Authelia"
-      # TEMPORARY: lets the first Authelia sign-in attach to the existing
-      # account with the same e-mail. Remove once both users have signed in
-      # once, together with switching DISABLE_PASSWORD_AUTH on.
+      # Authelia is the only way in; the login page forwards straight to it.
+      # The phone app, the extension and Homepage use API keys, unaffected.
+      DISABLE_PASSWORD_AUTH: "true"
+      OAUTH_AUTO_REDIRECT: "true"
+      # TEMPORARY: lets a first Authelia sign-in attach to the existing account
+      # with the same e-mail. michal's is linked (2026-12-06); remove this
+      # line once the second user has signed in once.
       OAUTH_ALLOW_DANGEROUS_EMAIL_ACCOUNT_LINKING: "true"
       # Embeddings power the Semantic/Hybrid search modes and feed similar
       # bookmarks' tags into the tagging prompt (less tag sprawl). Not on by
