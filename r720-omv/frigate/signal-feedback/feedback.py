@@ -236,8 +236,14 @@ def signal_send(message: str, recipient: str, attachment: str | None = None,
         LOG.error("Signal send failed: %s %s", status, resp[:300])
         return None
     try:
-        return int(json.loads(resp)["timestamp"])
-    except (ValueError, KeyError, TypeError):
+        data = json.loads(resp)
+        # The CI builds answer /v2/send with a list, one entry per send
+        # ([{"timestamp": "…"}]), and 0.102's source does the same; older
+        # releases gave a single object. Accept both.
+        if isinstance(data, list):
+            data = data[0]
+        return int(data["timestamp"])
+    except (ValueError, KeyError, TypeError, IndexError):
         LOG.error("Signal send returned no timestamp: %s", resp[:300])
         return None
 
