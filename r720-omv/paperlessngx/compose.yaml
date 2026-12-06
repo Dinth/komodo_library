@@ -296,6 +296,15 @@ services:
       # --- Public URL / proxy
       PAPERLESS_URL: "https://papers.${DOMAIN_NAME}"
       PAPERLESS_PROXY_SSL_HEADER: '["HTTP_X_FORWARDED_PROTO", "https"]'
+      # --- Outgoing mail ("e-mail this document" and workflow e-mail actions).
+      # Same route as Nextcloud and Authelia: the Workspace SMTP relay, which
+      # accepts r720's address without a login, so no user or password here.
+      # The sender must be on the Workspace domain (MAIL_DOMAIN: SPF/DKIM);
+      # DOMAIN_NAME has neither.
+      PAPERLESS_EMAIL_HOST: "smtp-relay.gmail.com"
+      PAPERLESS_EMAIL_PORT: "587"
+      PAPERLESS_EMAIL_USE_TLS: "true"
+      PAPERLESS_EMAIL_FROM: "paperless@${MAIL_DOMAIN}"
       # --- SSO via Authelia (client 'paperless' in Authelia configuration.yml).
       # Callback: https://papers.${DOMAIN_NAME}/accounts/oidc/authelia/login/callback/
       # Existing users are linked by pre-created SocialAccount rows keyed on Authelia's sub.
