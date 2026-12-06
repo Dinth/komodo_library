@@ -127,6 +127,10 @@ services:
       # virtual patches for known CVEs + a few generic rules (.env, .git,
       # ...); hits also become bans (appsec-vpatch). whitelist-good-actors keeps search crawlers, public DNS and
       # CDNs (Cloudflare included, as a postoverflow) from being banned.
+      # appsec-crs: the OWASP Core Rule Set, out-of-band only: it blocks
+      # nothing, but more than 5 flagged requests in a few minutes ban the
+      # address (crowdsec-appsec-outofband). The Nextcloud exclusion plugin
+      # keeps WebDAV sync from tripping it.
       COLLECTIONS: >-
         crowdsecurity/traefik
         crowdsecurity/http-cve
@@ -137,6 +141,8 @@ services:
         firewallservices/pf
         crowdsecurity/appsec-virtual-patching
         crowdsecurity/appsec-generic-rules
+        crowdsecurity/appsec-crs
+        crowdsecurity/appsec-crs-exclusion-plugin-nextcloud
       # SQLite on local disk: WAL avoids lock contention (LAPI vs agent).
       USE_WAL: "true"
       # Bouncers are registered at start only if the name doesn't exist yet,
@@ -194,6 +200,10 @@ services:
       # "00-" so it runs first in s02-enrich, before geoip and the whitelist.
       - source: crowdsec-cloudflare-real-ip
         target: /etc/crowdsec/parsers/s02-enrich/00-local-cloudflare-real-ip.yaml
+      - source: crowdsec-deceptifeed-parser
+        target: /etc/crowdsec/parsers/s01-parse/local-deceptifeed-logs.yaml
+      - source: crowdsec-deceptifeed-scenario
+        target: /etc/crowdsec/scenarios/local-deceptifeed-honeypot.yaml
       - source: crowdsec-notify-signal-now
         target: /etc/crowdsec/notifications/local-signal-now.yaml
       - source: crowdsec-notify-signal-digest
@@ -208,7 +218,7 @@ services:
     logging: *default-logging
     labels:
       autoheal: "true"
-      config.revision: "6"
+      config.revision: "7"
       traefik.enable: "false"
       wud.watch: "true"
       wud.tag.include: '^v\d+\.\d+\.\d+$$'
@@ -259,6 +269,18 @@ configs:
       labels:
         type: filterlog
       ---
+      # Deceptifeed honeypot (catch-all for unknown host names): one stdout
+      # line per interaction, "DEBUG | HTTP | <ip> → GET /path", with the
+      # visitor's address from X-Forwarded-For. local/deceptifeed-logs parses
+      # it and local/deceptifeed-honeypot bans on the first touch, after the
+      # usual whitelists (LAN, Cloudflare, good actors).
+      source: docker
+      container_name:
+        - deceptifeed
+      docker_host: unix:///run/socket-proxy/docker.sock
+      labels:
+        type: deceptifeed
+      ---
       # r720's own sshd, from Loki (Alloy ships the host journal; unit "ssh"
       # carries the auth lines). The lines have no syslog header, so the type
       # label becomes the program name and crowdsecurity/sshd-logs parses
@@ -274,8 +296,11 @@ configs:
       # (crowdsec:7422 on the traefik network; not published on the host).
       source: appsec
       listen_addr: 0.0.0.0:7422
+      # crs before the local config: its on_match sends an alert for every
+      # flagged request, and the local CancelAlert() has to run after it.
       appsec_configs:
         - crowdsecurity/appsec-default
+        - crowdsecurity/crs
         - local/appsec-no-per-request-alerts
       labels:
         type: appsec
@@ -356,7 +381,9 @@ configs:
   # The first match wins (on_success: break), so the two notifying profiles
   # come first and ban exactly like the default one:
   # - password guessing (Authelia, Home Assistant, SSH): Signal at once;
-  # - exploit attempts and admin-page probing: one Signal digest a day.
+  # - exploit attempts, admin-page probing and Core Rule Set bans: one
+  #   Signal digest a day (CRS bans listed so a false alarm on one of our
+  #   own outside addresses is noticed).
   # Everything else (scanners, .git/.env probes, port scans) bans silently.
   crowdsec-profiles:
     content: |
@@ -379,7 +406,8 @@ configs:
         - >-
           Alert.Remediation == true && Alert.GetScope() == "Ip" && (
           Alert.GetScenario() in ["crowdsecurity/appsec-vpatch", "crowdsecurity/http-cve-probing",
-          "crowdsecurity/http-admin-interface-probing", "crowdsecurity/http-backdoors-attempts"]
+          "crowdsecurity/http-admin-interface-probing", "crowdsecurity/http-backdoors-attempts",
+          "crowdsecurity/crowdsec-appsec-outofband"]
           || Alert.GetScenario() matches "(?i)cve")
       decisions:
         - type: ban
@@ -405,6 +433,42 @@ configs:
         - type: ban
           duration: 4h
       on_success: break
+  # Deceptifeed's stdout: "<LEVEL> | <PROTO> | <ip> → <request>".
+  crowdsec-deceptifeed-parser:
+    content: |
+      name: local/deceptifeed-logs
+      description: "Deceptifeed honeypot interactions"
+      filter: "evt.Line.Labels.type == 'deceptifeed'"
+      onsuccess: next_stage
+      grok:
+        pattern: '^%{WORD:level} \| %{WORD:proto} \| %{IP:source_ip} → %{GREEDYDATA:request}'
+        apply_on: message
+      statics:
+        - meta: log_type
+          value: honeypot_hit
+        - meta: service
+          expression: evt.Parsed.proto
+        - meta: source_ip
+          expression: evt.Parsed.source_ip
+  # Nobody legitimate touches the honeypot: one interaction bans. The
+  # blackhole keeps a busy visitor to one alert per 5 minutes.
+  crowdsec-deceptifeed-scenario:
+    content: |
+      type: trigger
+      name: local/deceptifeed-honeypot
+      description: "Touched the Deceptifeed honeypot"
+      filter: "evt.Meta.log_type == 'honeypot_hit'"
+      groupby: evt.Meta.source_ip
+      blackhole: 5m
+      labels:
+        service: http
+        confidence: 3
+        spoofable: 0
+        classification:
+          - attack.T1595
+        label: "Touched the Deceptifeed honeypot"
+        behavior: "http:scan"
+        remediation: true
   # Signal through Apprise (key "crowdsec", same recipients as autoheal).
   # Plain text body: apprise-api takes a text/plain body as the message.
   crowdsec-notify-signal-now:
