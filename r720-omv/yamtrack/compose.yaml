@@ -46,6 +46,16 @@ services:
       DB_PASSWORD: "${YAMTRACK_DB_PASS}"
       DB_PORT: "5432"
       URLS: "http://10.10.1.13:5743, https://mediatracker.${DOMAIN_NAME}"
+      # Sign-up closed: only the one account exists, and the sign-up page was
+      # open to anyone reaching the public address. Also refuses an Authelia
+      # sign-in that is not linked to an account.
+      REGISTRATION: "False"
+      # Sign-in through Authelia (client "yamtrack", lan_one_factor: password
+      # at home, key from outside). Yamtrack keeps no e-mail field, so the
+      # account was linked to its Authelia identity once in the database
+      # (socialaccount, 2026-12-06). Password login stays.
+      SOCIAL_PROVIDERS: "allauth.socialaccount.providers.openid_connect"
+      SOCIALACCOUNT_PROVIDERS: '{"openid_connect": {"OAUTH_PKCE_ENABLED": true, "APPS": [{"provider_id": "authelia", "name": "Authelia", "client_id": "yamtrack", "secret": "${YAMTRACK_OIDC_CLIENT_SECRET}", "settings": {"server_url": "https://id.${DOMAIN_NAME}/.well-known/openid-configuration", "token_auth_method": "client_secret_basic"}}]}}'
       WEB_CONCURRENCY: "5"
       TMDB_NSFW: "true"
       MAL_NSFW: "true"
@@ -150,7 +160,7 @@ services:
     # Non-root needs no capabilities.
     user: "63801:63801"
     # Snapshot at most hourly: --save 30 1 rewrote the whole dump every 30 s and wore the omv NVMe. A clean stop still saves.
-    command: ['valkey-server','--save','3600','1','--loglevel','warning']
+    command: ['valkey-server', '--save', '3600', '1', '--loglevel', 'warning']
     cap_drop:
       - ALL
     security_opt:
