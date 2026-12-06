@@ -140,6 +140,11 @@ services:
       # Read-only: Home Assistant's REST sensors (packages/crowdsec.yaml on
       # HAOS) query GET /v1/decisions on :8088 with it. Blocks nothing.
       BOUNCER_KEY_homeassistant: "${CROWDSEC_BOUNCER_KEY_HOMEASSISTANT}"
+      # Signal notifications go through Apprise, which needs the admin login.
+      # The notification files reference it as $${APPRISE_ADMIN_PASSWORD},
+      # which CrowdSec expands from this environment when it loads them, so
+      # the password never lands in the files.
+      APPRISE_ADMIN_PASSWORD: "${APPRISE_ADMIN_PASSWORD}"
     healthcheck:
       test: ["CMD", "cscli", "lapi", "status"]
       interval: 30s
@@ -156,6 +161,8 @@ services:
       # crowdsec-config-local). Network owned by the grafana-prometheus stack.
       monitoring:
         ipv4_address: 10.56.250.10
+      # apprise:8000 for the Signal notifications (signal-cli-api stack).
+      signal-rest-api: {}
     ports:
       # LAPI for the pfSense bouncer. The traefik bouncer uses crowdsec:8080
       # on the docker network. Bouncers and agents need a key or credentials.
@@ -180,6 +187,10 @@ services:
       # "00-" so it runs first in s02-enrich, before geoip and the whitelist.
       - source: crowdsec-cloudflare-real-ip
         target: /etc/crowdsec/parsers/s02-enrich/00-local-cloudflare-real-ip.yaml
+      - source: crowdsec-notify-signal-now
+        target: /etc/crowdsec/notifications/local-signal-now.yaml
+      - source: crowdsec-notify-signal-digest
+        target: /etc/crowdsec/notifications/local-signal-digest.yaml
     volumes:
       - /etc/localtime:/etc/localtime:ro
       - /opt/docker/crowdsec/crowdsec/config:/etc/crowdsec
@@ -190,7 +201,7 @@ services:
     logging: *default-logging
     labels:
       autoheal: "true"
-      config.revision: "4"
+      config.revision: "5"
       traefik.enable: "false"
       wud.watch: "true"
       wud.tag.include: '^v\d+\.\d+\.\d+$$'
@@ -240,6 +251,17 @@ configs:
       query: '{host="pfsense", app="filterlog"} |~ "^[0-9]+,[0-9]*,[^,]*,[^,]*,vtnet0,match,block,in,"'
       labels:
         type: filterlog
+      ---
+      # r720's own sshd, from Loki (Alloy ships the host journal; unit "ssh"
+      # carries the auth lines). The lines have no syslog header, so the type
+      # label becomes the program name and crowdsecurity/sshd-logs parses
+      # them (ssh-bf, ssh-slow-bf, ...). LAN and Tailscale addresses are
+      # whitelisted below, so only outside addresses can be banned.
+      source: loki
+      url: http://loki:3100
+      query: '{host="r720-omv", job="systemd-journal", unit="ssh"}'
+      labels:
+        type: sshd
       ---
       # AppSec (WAF): the Traefik bouncer forwards each non-LAN request here
       # (crowdsec:7422 on the traefik network; not published on the host).
@@ -309,19 +331,58 @@ configs:
       prometheus:
         listen_addr: 10.56.250.10
         listen_port: 6060
-  # Replaces the default profiles.yaml. Same filters, but repeat offenders
-  # get longer bans: 4h, then 8h, 16h, 32h, 64h, capped at 7 days.
-  # GetDecisionsCount counts this IP's decisions still in the database
-  # (expired ones are flushed after 7 days), before this one is added.
+      # Alerts and decisions are kept 30 days (default 7d) so trends can be
+      # read; a week is ~600 alerts, well under max_items.
+      db_config:
+        flush:
+          max_items: 5000
+          max_age: 30d
+  # Replaces the default profiles.yaml. Repeat offenders get longer bans:
+  # 4h, then 8h, 16h, 32h, 64h, capped at 7 days, counted over the last
+  # 7 days (GetDecisionsSinceCount; history itself is kept 30 days).
+  # The first match wins (on_success: break), so the two notifying profiles
+  # come first and ban exactly like the default one:
+  # - password guessing (Authelia, Home Assistant, SSH): Signal at once;
+  # - exploit attempts and admin-page probing: one Signal digest a day.
+  # Everything else (scanners, .git/.env probes, port scans) bans silently.
   crowdsec-profiles:
     content: |
+      name: notify_password_guessing
+      filters:
+        - >-
+          Alert.Remediation == true && Alert.GetScope() == "Ip" && (
+          Alert.GetScenario() in ["LePresidente/authelia-bf", "crowdsecurity/home-assistant-bf"]
+          || Alert.GetScenario() startsWith "crowdsecurity/ssh-")
+      decisions:
+        - type: ban
+          duration: 4h
+      duration_expr: "Sprintf('%dh', [4, 8, 16, 32, 64, 168][min(GetDecisionsSinceCount(Alert.GetValue(), '168h'), 5)])"
+      notifications:
+        - signal_now
+      on_success: break
+      ---
+      name: notify_exploit_attempts
+      filters:
+        - >-
+          Alert.Remediation == true && Alert.GetScope() == "Ip" && (
+          Alert.GetScenario() in ["crowdsecurity/appsec-vpatch", "crowdsecurity/http-cve-probing",
+          "crowdsecurity/http-admin-interface-probing", "crowdsecurity/http-backdoors-attempts"]
+          || Alert.GetScenario() matches "(?i)cve")
+      decisions:
+        - type: ban
+          duration: 4h
+      duration_expr: "Sprintf('%dh', [4, 8, 16, 32, 64, 168][min(GetDecisionsSinceCount(Alert.GetValue(), '168h'), 5)])"
+      notifications:
+        - signal_digest
+      on_success: break
+      ---
       name: default_ip_remediation
       filters:
         - Alert.Remediation == true && Alert.GetScope() == "Ip"
       decisions:
         - type: ban
           duration: 4h
-      duration_expr: "Sprintf('%dh', [4, 8, 16, 32, 64, 168][min(GetDecisionsCount(Alert.GetValue()), 5)])"
+      duration_expr: "Sprintf('%dh', [4, 8, 16, 32, 64, 168][min(GetDecisionsSinceCount(Alert.GetValue(), '168h'), 5)])"
       on_success: break
       ---
       name: default_range_remediation
@@ -331,6 +392,36 @@ configs:
         - type: ban
           duration: 4h
       on_success: break
+  # Signal through Apprise (key "crowdsec", same recipients as autoheal).
+  # Plain text body: apprise-api takes a text/plain body as the message.
+  crowdsec-notify-signal-now:
+    content: |
+      type: http
+      name: signal_now
+      log_level: info
+      group_wait: 30s
+      format: |
+        CrowdSec banned password guessing:
+        {{range .}}- {{.Source.IP}} ({{.Source.Cn}}, {{.Source.AsName}}): {{.Scenario}}
+        {{end}}
+      url: http://admin:$${APPRISE_ADMIN_PASSWORD}@apprise:8000/notify/crowdsec
+      method: POST
+      headers:
+        Content-Type: text/plain
+  crowdsec-notify-signal-digest:
+    content: |
+      type: http
+      name: signal_digest
+      log_level: info
+      group_wait: 24h
+      format: |
+        CrowdSec daily digest, exploit attempts and admin-page probes (all banned):
+        {{range .}}- {{.Source.IP}} ({{.Source.Cn}}, {{.Source.AsName}}): {{.Scenario}}
+        {{end}}
+      url: http://admin:$${APPRISE_ADMIN_PASSWORD}@apprise:8000/notify/crowdsec
+      method: POST
+      headers:
+        Content-Type: text/plain
   # AppSec creates one alert per blocked request by default: ~400/day of
   # bots fetching /.git/config and /.env, which used up the console's free
   # monthly alert quota in a day. CancelAlert() drops that alert but keeps
@@ -389,4 +480,6 @@ networks:
   traefik:
     external: true
   monitoring:
+    external: true
+  signal-rest-api:
     external: true
