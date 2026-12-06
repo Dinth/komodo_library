@@ -56,6 +56,19 @@ services:
       # empty value as-is and Django then refuses to start, so the Komodo
       # variable has to exist before deploying.
       SECRET_KEY: "${VOUCHERVAULT_SECRET_KEY}"
+      # Sign-in through Authelia (client "vouchervault", lan_one_factor:
+      # password at home, key from outside). Accounts are found by e-mail
+      # (both match Authelia's); OIDC_CREATE_USER off, so a mismatch is refused
+      # instead of making an empty duplicate. The password form stays.
+      OIDC_ENABLED: "true"
+      OIDC_CREATE_USER: "False"
+      OIDC_RP_CLIENT_ID: "vouchervault"
+      OIDC_RP_CLIENT_SECRET: "${VOUCHERVAULT_OIDC_CLIENT_SECRET}"
+      OIDC_RP_SIGN_ALGO: "RS256"
+      OIDC_OP_JWKS_ENDPOINT: "https://id.${DOMAIN_NAME}/jwks.json"
+      OIDC_OP_AUTHORIZATION_ENDPOINT: "https://id.${DOMAIN_NAME}/api/oidc/authorization"
+      OIDC_OP_TOKEN_ENDPOINT: "https://id.${DOMAIN_NAME}/api/oidc/token"
+      OIDC_OP_USER_ENDPOINT: "https://id.${DOMAIN_NAME}/api/oidc/userinfo"
     depends_on:
       vouchervault-valkey:
         condition: service_healthy
@@ -96,7 +109,7 @@ services:
     # Non-root needs no capabilities.
     user: "63800:63800"
     # Snapshot at most hourly: --save 30 1 rewrote the whole dump every 30 s and wore the omv NVMe. A clean stop still saves.
-    command: ['valkey-server','--save','3600','1','--loglevel','warning']
+    command: ['valkey-server', '--save', '3600', '1', '--loglevel', 'warning']
     cap_drop:
       - ALL
     security_opt:
