@@ -104,10 +104,10 @@ services:
       - "${DOCKER_SOCKET_GID}"
     cap_drop:
       - ALL
-    # The notification plugins (Signal) are started by the LAPI as
-    # nobody:nogroup (plugin_config); switching to that user needs these two.
-    # Without them the LAPI dies at start: "fork/exec .../notification-http:
-    # operation not permitted".
+    # The LAPI starts the notification plugins (Signal) with an explicit
+    # user and group (plugin_config in crowdsec-config-local, root:root),
+    # which calls setuid/setgroups; without these two the LAPI dies at start:
+    # "fork/exec .../notification-http: operation not permitted".
     cap_add:
       - SETUID
       - SETGID
@@ -208,7 +208,7 @@ services:
     logging: *default-logging
     labels:
       autoheal: "true"
-      config.revision: "5"
+      config.revision: "6"
       traefik.enable: "false"
       wud.watch: "true"
       wud.tag.include: '^v\d+\.\d+\.\d+$$'
@@ -344,6 +344,12 @@ configs:
         flush:
           max_items: 5000
           max_age: 30d
+      # Notification plugins run as the container's own user. The default,
+      # nobody:nogroup, creates its RPC socket where root without
+      # DAC_OVERRIDE (cap_drop ALL) cannot connect, and the LAPI dies.
+      plugin_config:
+        user: root
+        group: root
   # Replaces the default profiles.yaml. Repeat offenders get longer bans:
   # 4h, then 8h, 16h, 32h, 64h, capped at 7 days, counted over the last
   # 7 days (GetDecisionsSinceCount; history itself is kept 30 days).
