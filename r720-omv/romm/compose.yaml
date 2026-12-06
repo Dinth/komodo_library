@@ -385,6 +385,7 @@ services:
       - romm
       - traefik
     labels:
+      autoheal: "true"
       traefik.enable: "true"
       traefik.http.routers.romm-pcsx2.rule: "Host(`emu-pcsx2.${DOMAIN_NAME}`)"
       traefik.http.routers.romm-pcsx2.entrypoints: "websecure"
@@ -442,6 +443,7 @@ services:
       - romm
       - traefik
     labels:
+      autoheal: "true"
       traefik.enable: "true"
       traefik.http.routers.romm-dolphin.rule: "Host(`emu-dolphin.${DOMAIN_NAME}`)"
       traefik.http.routers.romm-dolphin.entrypoints: "websecure"

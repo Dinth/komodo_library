@@ -103,7 +103,15 @@ services:
       mcp-gateway-socket-proxy: { condition: service_healthy }
     networks: [mcp-gateway, mcp-docker]
     logging: *default-logging
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "-T", "5", "http://127.0.0.1:8080/health"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 2m
+      start_interval: 5s
     labels:
+      autoheal: "true"
       wud.watch: "true"
       wud.tag.include: '^v\d+\.\d+\.\d+$$'
       wud.display.name: "MCP Gateway"

@@ -51,7 +51,16 @@ services:
       - audiobookshelf
       - traefik
     logging: *default-logging
+    # Health check: the app's own /healthcheck endpoint.
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:80/healthcheck"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 2m
+      start_interval: 5s
     labels:
+      autoheal: "true"
       traefik.enable: "true"
       traefik.http.routers.audiobookshelf.rule: "Host(`audiobooks.${DOMAIN_NAME}`)"
       traefik.http.routers.audiobookshelf.entrypoints: "websecure"

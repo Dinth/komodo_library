@@ -107,10 +107,12 @@ services:
       interval: 30s
       timeout: 10s
       retries: 5
-      start_period: 180s
+      start_period: 15m
+      start_interval: 10s
     networks: [secops]
     logging: *default-logging
     labels:
+      autoheal: "true"
       wud.watch: "true"
       wud.tag.include: '^v\d+\.\d+\.\d+$$'
       wud.link.changelog: "https://github.com/MISP/MISP/releases/tag/$${major}.$${minor}.$${patch}"

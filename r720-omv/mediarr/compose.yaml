@@ -636,6 +636,7 @@ services:
         max-size: "10m"
         max-file: "3"
     labels:
+      autoheal: "true"
       wud.watch: "true"
       # An update here is NOT a blind bump: re-diff the bind-mounted
       # whisper/faster_whisper_engine.py against the new tag first.

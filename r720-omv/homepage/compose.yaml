@@ -204,6 +204,7 @@ services:
     volumes:
       - /opt/docker/homepage/homepage_config_michal:/app/config
     labels:
+      autoheal: "true"
       wud.watch: "true"
       wud.tag.include: '^v?\d+\.\d+\.\d+$$'
       wud.link.changelog: 'https://github.com/gethomepage/homepage/releases/tag/v$${major}.$${minor}.$${patch}'
@@ -219,6 +220,7 @@ services:
     volumes:
       - /opt/docker/homepage/homepage_config_paulina:/app/config
     labels:
+      autoheal: "true"
       wud.watch: "true"
       wud.tag.include: '^v?\d+\.\d+\.\d+$$'
       wud.link.changelog: 'https://github.com/gethomepage/homepage/releases/tag/v$${major}.$${minor}.$${patch}'

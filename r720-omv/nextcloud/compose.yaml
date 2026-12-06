@@ -156,6 +156,7 @@ services:
         max-size: "5m"
         max-file: "2"
     labels:
+      autoheal: "true"
       traefik.enable: "true"
       traefik.http.routers.collabora.rule: "Host(`collabora.${DOMAIN_NAME}`)"
       traefik.http.routers.collabora.entrypoints: "websecure"
@@ -217,12 +218,14 @@ services:
       # TRUSTED_PROXIES env vars. Redis, overwrite* and trusted_proxies live in
       # config.php; PHP/FPM tuning comes from the configs mounted below.
       DOCKER_MODS: "linuxserver/mods:nextcloud-notify-push"
+    # occ upgrade runs before Apache starts; autoheal must not restart it mid-upgrade. A pass ends this at once.
     healthcheck:
       test: ["CMD-SHELL", "curl -Ss http://localhost/status.php | grep '\"installed\":true' || exit 1"]
       interval: 60s
       retries: 5
-      start_period: 60s
+      start_period: 30m
       timeout: 10s
+      start_interval: 10s
     ports:
       - 1357:80/tcp
     volumes:
@@ -243,6 +246,7 @@ services:
       - traefik
     logging: *default-logging
     labels:
+      autoheal: "true"
       # compose doesn't hash configs: content; bump this whenever either
       # nextcloud-php-ini or nextcloud-fpm-pool changes to force a recreate.
       config.revision: "1"

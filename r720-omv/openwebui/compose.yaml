@@ -303,6 +303,7 @@ services:
     # Every other model gets 1 thread from LLAMA_ARG_THREADS above.
     cpuset: "1,3,5,7,9,11,13,15,17,19,21,23"
     labels:
+      autoheal: "true"
       # http://10.10.1.13:11435 (desktops) is served by Traefik's ollama entrypoint behind
       # trusted-allowlist (LAN, workstations, Tailscale, Docker).
       traefik.enable: "true"
@@ -474,6 +475,7 @@ services:
         max-size: "10m"
         max-file: "3"
     labels:
+      autoheal: "true"
       wud.watch: "true"
       wud.tag.include: '^v2-cuda-12\.1\.1-base-22\.04-v\d+\.\d+\.\d+$$'
       wud.watch.digest: "false"
@@ -852,6 +854,7 @@ services:
     networks:
       - openwebui
     labels:
+      autoheal: "true"
       # Deliberate deviation: this image is already version-watched in the
       # signal-rest-api stack — avoid duplicate update notifications.
       wud.watch: "false"

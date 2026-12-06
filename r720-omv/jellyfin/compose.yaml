@@ -61,11 +61,14 @@ services:
       PUID: "${MEDIA_PUID}"
       PGID: "${MEDIA_PGID}"
       JELLYFIN_PublishedServerUrl: "https://jf.${DOMAIN_NAME}"
+    # Jellyfin's database migration on a major upgrade can run long; a pass ends this at once.
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8096/health"]
       interval: 3m
       timeout: 30s
       retries: 3
+      start_period: 1h
+      start_interval: 15s
     ports:
       - 1900:1900/udp
       - 7359:7359/udp
@@ -105,6 +108,7 @@ services:
       - traefik
     logging: *default-logging
     labels:
+      autoheal: "true"
       traefik.enable: "true"
       traefik.http.routers.jellyfin.rule: "Host(`jf.${DOMAIN_NAME}`)"
       traefik.http.routers.jellyfin.entrypoints: "websecure"

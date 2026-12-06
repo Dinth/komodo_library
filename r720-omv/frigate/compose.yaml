@@ -90,6 +90,7 @@ services:
       - traefik
     logging: *default-logging
     labels:
+      autoheal: "true"
       # http://10.10.1.13:5000 (Home Assistant, Prometheus) is served by Traefik's frigateapi entrypoint behind
       # trusted-allowlist (LAN, workstations, Tailscale, Docker).
       traefik.http.routers.frigate-api.entrypoints: "frigateapi"

@@ -56,6 +56,7 @@ services:
       - traefik
     logging: *default-logging
     labels:
+      autoheal: "true"
       # The app has NO built-in authentication: Authelia forward-auth is the
       # only thing standing between the network and the GOG account, and the
       # router is additionally restricted to the LAN (same chain as boinc).

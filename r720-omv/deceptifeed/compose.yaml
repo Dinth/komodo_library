@@ -34,7 +34,16 @@ services:
       - "12222:2222"
       - "19000:9000"
     logging: *default-logging
+    # Health check: the threat-feed page, not a honeypot port: a probe there would log itself as an attack.
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:9000/"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 1m
+      start_interval: 5s
     labels:
+      autoheal: "true"
       traefik.enable: "true"
       # Catch-all for any host no other router claims. No router on `web`:
       # its entrypoint redirect (priority 1000) sends every plain-HTTP request

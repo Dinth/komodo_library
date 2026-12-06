@@ -81,7 +81,16 @@ services:
       - grocy
       - traefik
     logging: *default-logging
+    # Health check: / answers 302 to the login page; the redirect itself counts as up.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:80/"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 2m
+      start_interval: 5s
     labels:
+      autoheal: "true"
       traefik.enable: "true"
       traefik.http.routers.grocy.rule: "Host(`grocery.${DOMAIN_NAME}`)"
       traefik.http.routers.grocy.entrypoints: "websecure"

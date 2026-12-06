@@ -135,7 +135,15 @@ services:
       # through Traefik, a container-sourced request is 403'd by lan-only.
       - monitoring
     logging: *default-logging
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9120/version"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 2m
+      start_interval: 5s
     labels:
+      autoheal: "true"
       komodo.skip:
       wud.watch: "true"
       wud.tag.include: '^v?\d+\.\d+\.\d+$$'

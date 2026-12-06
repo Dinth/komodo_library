@@ -124,7 +124,16 @@ services:
     networks:
       - hortusfox
     logging: *default-logging
+    # Health check: / answers 302 to the login page; the redirect itself counts as up.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:80/"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 5m
+      start_interval: 5s
     labels:
+      autoheal: "true"
       wud.watch: "true"
       wud.tag.include: '^v\d+\.\d+$$'
       wud.link.changelog: 'https://github.com/danielbrendel/hortusfox-web/releases/tag/v$${major}.$${minor}'

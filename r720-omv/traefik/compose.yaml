@@ -101,6 +101,9 @@ services:
       # (api@internal) behind Authelia forward-auth + lan-only (see labels below).
       TRAEFIK_API_INSECURE: "true"
       TRAEFIK_API_DEBUG: "false"
+      # /ping on the internal :8080 entrypoint, for the container health
+      # check (`traefik healthcheck --ping`). Not published, like the API.
+      TRAEFIK_PING: "true"
       TRAEFIK_LOG_LEVEL: "INFO"
       TRAEFIK_ACCESSLOG: "true"
       # Access log goes to stdout (the default when no filepath is set) so the
@@ -307,7 +310,16 @@ services:
     tmpfs:
       - /tmp
     logging: *default-logging
+    # Health check: Traefik's own check, against /ping on the internal :8080 entrypoint (TRAEFIK_PING).
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 1m
+      start_interval: 5s
     labels:
+      autoheal: "true"
       # --- Dashboard exposed via Traefik (api@internal) behind Authelia ---
       # exposedbydefault=false, so the container must opt in.
       traefik.enable: "true"

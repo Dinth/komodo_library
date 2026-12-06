@@ -174,13 +174,16 @@ services:
       # No rule files: every alert rule is Grafana-managed (provisioning/alerting).
       - /opt/docker/grafana-prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - /opt/docker/grafana-prometheus/prometheus_storage:/prometheus
+    # WAL replay can take minutes; a pass ends this at once.
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9090/-/healthy | grep -q 'Prometheus Server is Healthy'"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 30s
+      start_period: 10m
+      start_interval: 10s
     labels:
+      autoheal: "true"
       # http://10.10.1.13:9090 (HA/Proxmox remote-write, desktops) is served by Traefik's prometheus entrypoint behind
       # trusted-allowlist (LAN, workstations, Tailscale, Docker).
       traefik.enable: "true"
@@ -371,6 +374,7 @@ services:
               count: all
               capabilities: [gpu]
     labels:
+      autoheal: "true"
       wud.watch: "true"
       wud.tag.include: '^\d+\.\d+\.\d+-\d+\.\d+\.\d+-distroless$$'
       wud.display.name: "DCGM Exporter"

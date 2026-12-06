@@ -107,6 +107,7 @@ services:
       - traefik
     logging: *default-logging
     labels:
+      autoheal: "true"
       traefik.enable: "true"
       traefik.http.routers.fireflyiii.entrypoints: websecure
       traefik.http.routers.fireflyiii.rule: Host(`finance.${DOMAIN_NAME}`)
@@ -179,6 +180,7 @@ services:
       - traefik
     logging: *default-logging
     labels:
+      autoheal: "true"
       traefik.enable: "true"
       traefik.docker.network: "traefik"
       traefik.http.routers.fireflyiii-import-paulina.entrypoints: websecure
@@ -257,6 +259,7 @@ services:
       - traefik
     logging: *default-logging
     labels:
+      autoheal: "true"
       traefik.enable: "true"
       traefik.docker.network: "traefik"
       traefik.http.routers.fireflyiii-import-michal.entrypoints: websecure
@@ -343,6 +346,7 @@ services:
       start_period: 10s
     logging: *default-logging
     labels:
+      autoheal: "true"
       wud.watch: "false"
 
   fireflyiii-mcp:

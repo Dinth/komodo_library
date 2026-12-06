@@ -80,7 +80,15 @@ services:
       - vouchervault
       - traefik
     logging: *default-logging
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/', timeout=8)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 5m
+      start_interval: 5s
     labels:
+      autoheal: "true"
       traefik.enable: "true"
       traefik.http.routers.vouchervault.rule: "Host(`cards.${DOMAIN_NAME}`)"
       traefik.http.routers.vouchervault.entrypoints: "websecure"

@@ -74,6 +74,7 @@ services:
       - traefik
     logging: *default-logging
     labels:
+      autoheal: "true"
       # Only the browser UI goes through Traefik/Authelia. Jellyfin reaches
       # TVH directly over the shared `traefik` docker network on
       # tvheadend:9981 (HTTP) / tvheadend:9982 (HTSP), so forward-auth here
@@ -130,6 +131,7 @@ services:
       - traefik
     logging: *default-logging
     labels:
+      autoheal: "true"
       # LAN-only on top of Authelia: the OSCam UI exposes reader/card state and
       # has no business being reachable from outside.
       traefik.enable: "true"

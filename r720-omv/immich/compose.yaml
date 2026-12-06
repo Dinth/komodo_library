@@ -48,8 +48,11 @@ services:
         condition: service_healthy
       immich-postgres:
         condition: service_healthy
+    # Migrations (index rebuilds included) run before the server answers; a pass ends this at once.
     healthcheck:
       disable: false
+      start_period: 30m
+      start_interval: 10s
     ports:
       - '2283:2283'
     volumes:
@@ -65,6 +68,7 @@ services:
       - traefik
     logging: *default-logging
     labels:
+      autoheal: "true"
       traefik.enable: "true"
       traefik.http.routers.immich.rule: "Host(`photos.${DOMAIN_NAME}`)"
       traefik.http.routers.immich.entrypoints: "websecure"
@@ -107,12 +111,15 @@ services:
       MACHINE_LEARNING_MODEL_REVISION: "v2"
     healthcheck:
       disable: false
+      start_period: 10m
+      start_interval: 10s
     volumes:
       - /opt/docker/immich/immich_model-cache:/cache
     networks:
       - immich
     logging: *default-logging
     labels:
+      autoheal: "true"
       wud.watch: "true"
       wud.display.icon: "sh-immich"
       wud.display.name: "Immich Machine Learning"

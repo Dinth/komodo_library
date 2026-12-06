@@ -136,7 +136,16 @@ services:
     networks:
       - paperlessngx
     logging: *default-logging
+    # Health check: the image has no curl or wget: a bare HTTP GET of /tika over bash's /dev/tcp.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9998 && printf 'GET /tika HTTP/1.0\\r\\n\\r\\n' >&3 && read -r l <&3 && [[ $$l == *' 200 '* ]]"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 2m
+      start_interval: 5s
     labels:
+      autoheal: "true"
       wud.watch: "true"
       wud.tag.include: '^3\.\d+\.\d+\.\d+$$'
       wud.link.changelog: 'https://github.com/apache/tika/releases/tag/$${major}.$${minor}.$${patch}'
@@ -170,6 +179,7 @@ services:
       - paperlessngx
     logging: *default-logging
     labels:
+      autoheal: "true"
       wud.watch: "true"
       # Pinned to Gotenberg 8: Paperless-ngx 3.4.2 (gotenberg-client ~=1.0) calls /forms/pdfengines/merge
       # and sends the `pdfa` field, both removed in Gotenberg 9.0 (404/400) -> office/email conversion breaks.
@@ -351,7 +361,12 @@ services:
       - paperlessngx
       - traefik
     logging: *default-logging
+    # Migrations run before the web server answers; a pass ends this at once.
+    healthcheck:
+      start_period: 15m
+      start_interval: 10s
     labels:
+      autoheal: "true"
       traefik.enable: "true"
       traefik.http.routers.paperlessngx.rule: "Host(`papers.${DOMAIN_NAME}`)"
       traefik.http.routers.paperlessngx.entrypoints: "websecure"

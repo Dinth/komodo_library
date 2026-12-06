@@ -84,7 +84,11 @@ services:
       options:
         max-size: "1m"
         max-file: "1"
+    healthcheck:
+      start_period: 5m
+      start_interval: 10s
     labels:
+      autoheal: "true"
       wud.display.name: "HarbourGuard"
       # Digest-watched :latest, no version to template: link the releases list.
       wud.link.changelog: 'https://github.com/HarborGuard/HarborGuard/releases'

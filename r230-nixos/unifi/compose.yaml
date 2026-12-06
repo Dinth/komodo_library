@@ -104,7 +104,16 @@ services:
       - 6789:6789
       - 5514:5514/udp
     logging: *default-logging
+    # Health check: UniFi's own /status endpoint.
+    healthcheck:
+      test: ["CMD", "curl", "-kfsS", "-o", "/dev/null", "https://127.0.0.1:8443/status"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 10m
+      start_interval: 5s
     labels:
+      autoheal: "true"
       wud.watch: "true"
       wud.tag.include: '^v?\d+\.\d+\.\d+$$'
       wud.link.changelog: 'https://github.com/linuxserver/docker-unifi-network-application/releases/tag/$${major}.$${minor}.$${patch}'

@@ -189,6 +189,7 @@ services:
       - /opt/docker/crowdsec/socket-proxy:/run/socket-proxy:ro
     logging: *default-logging
     labels:
+      autoheal: "true"
       config.revision: "4"
       traefik.enable: "false"
       wud.watch: "true"
