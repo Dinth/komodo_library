@@ -72,6 +72,14 @@ services:
       # context), url below, api_key "ollama" (litellm insists on one, Ollama
       # ignores it). It lives in cookbook_aiprovider, set up in the DB.
       AI_ALLOWED_URLS: "http://10.10.1.13:11434/v1"
+      # Sign-in through Authelia (client "tandoor", lan_one_factor: password at
+      # home, key from outside). Existing accounts are connected by a verified
+      # e-mail address matching Authelia's; sign-up stays closed, so an unknown
+      # address is refused rather than given a new account. Password login stays.
+      SOCIAL_PROVIDERS: "allauth.socialaccount.providers.openid_connect"
+      SOCIALACCOUNT_EMAIL_AUTHENTICATION: "1"
+      SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT: "1"
+      SOCIALACCOUNT_PROVIDERS: '{"openid_connect": {"OAUTH_PKCE_ENABLED": true, "APPS": [{"provider_id": "authelia", "name": "Authelia", "client_id": "tandoor", "secret": "${TANDOOR_OIDC_CLIENT_SECRET}", "settings": {"server_url": "https://id.${DOMAIN_NAME}/.well-known/openid-configuration", "token_auth_method": "client_secret_basic"}}]}}'
     depends_on:
       tandoor-postgres:
         condition: service_healthy
