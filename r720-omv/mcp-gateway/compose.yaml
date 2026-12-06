@@ -1,12 +1,11 @@
 x-versions:
   mcp-gateway-socket-proxy-version: &mcp-gateway-socket-proxy-version wollomatic/socket-proxy:1.14.0
-  # Pinned by DIGEST, not :latest. Komodo's Global Auto Update kept pulling new
-  # :latest builds that silently tightened validation (catalog paths, then
-  # bind-mount allow-lists), repeatedly breaking the gateway. A digest can't
-  # drift. To move deliberately: bump this to a new `docker/mcp-gateway@sha256:…`
-  # (get it from `docker buildx imagetools inspect docker/mcp-gateway:vX.Y.Z`),
-  # re-test, and commit. This is v0.x from 2026-07-23.
-  mcp-gateway-version: &mcp-gateway-version docker/mcp-gateway@sha256:f5a679a05fc39022a046167bef92aeeb01bcd59485ad27843ae5227db7950688
+  # Pinned to a release, never :latest. Komodo's Global Auto Update kept
+  # pulling new :latest builds that silently tightened validation (catalog
+  # paths, then bind-mount allow-lists), repeatedly breaking the gateway, and
+  # :latest itself has not moved since 2026-07-23. WUD announces newer
+  # releases; bump this by hand after reading the notes, then re-test.
+  mcp-gateway-version: &mcp-gateway-version docker/mcp-gateway:v0.44.3
 
 x-logging: &default-logging
   driver: "json-file"
@@ -106,6 +105,9 @@ services:
     logging: *default-logging
     labels:
       wud.watch: "true"
+      wud.tag.include: '^v\d+\.\d+\.\d+$$'
+      wud.display.name: "MCP Gateway"
+      wud.link.changelog: 'https://github.com/docker/mcp-gateway/releases/tag/v$${major}.$${minor}.$${patch}'
 
   # --- Prune guards ---------------------------------------------------------
   # Gateway-spawned stdio MCP servers are listed in

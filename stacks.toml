@@ -292,6 +292,11 @@ server = "r720-omv"
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/bunkerm"
+# MQTT Explorer follows :latest and is redeployed when it changes; BunkerM
+# stays version-pinned (WUD).
+poll_for_updates = true
+auto_update = true
+auto_update_skip_services = ["bunkerm"]
 environment = """
 DOMAIN_NAME=[[DOMAIN_NAME]]
 TZ=[[TZ]]
@@ -1023,6 +1028,8 @@ tags = ["needs-improvement", "stacks"]
 [stack.config]
 server = "r720-omv"
 poll_for_updates = true
+# Image follows :latest (no point pinning a stateless checker).
+auto_update = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/languagetool"

@@ -1,6 +1,10 @@
 x-versions:
   bunkerm: &bunkerm-version "bunkeriot/bunkerm:v2.1.0"
-  mqtt-explorer: &mqtt-explorer-version "smeagolworms4/mqtt-explorer:browser-1.0.3"
+  # Upstream's own browser build, following :latest (master builds; no
+  # version tags are published). Komodo auto_update redeploys it (stacks.toml
+  # skips bunkerm), so WUD is off for it. Replaces smeagolworms4's port, last
+  # built in August 2023.
+  mqtt-explorer: &mqtt-explorer-version "ghcr.io/thomasnordquist/mqtt-explorer:latest"
 
 x-logging: &default-logging
   driver: "json-file"
@@ -15,27 +19,26 @@ services:
     hostname: mqtt-explorer
     ipc: private
     restart: unless-stopped
-    cap_add:
-      - CHOWN
-      - SETGID
-      - SETUID
-      - DAC_OVERRIDE
+    # The image runs as its own user (1001) and needs no capabilities.
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
     mem_limit: 256M
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://localhost:4000 || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
+    environment:
+      TZ: "${TZ}"
+      NODE_ENV: "production"
+      # Its own login is skipped: Authelia and lan-only stand in front, as
+      # they did for the old image, which had no login at all.
+      MQTT_EXPLORER_SKIP_AUTH: "true"
+    # Health check: the image's own (node GET on :3000 every 30 s).
     # No published port: the UI can publish to any MQTT topic (Zigbee devices
     # included) and has no auth of its own configured, so it is reached only
     # as https://mqtt.${DOMAIN_NAME} behind Authelia and lan-only.
     volumes:
-      - "/opt/docker/bunkerm/mqtt-explorer_config:/mqtt-explorer/config"
+      # Connections and settings (owned by 1001). The old image's
+      # mqtt-explorer_config folder is left on disk, unused.
+      - "/opt/docker/bunkerm/mqtt-explorer_data:/app/data"
     networks:
       - bunkerm
       - traefik
@@ -50,12 +53,8 @@ services:
       traefik.http.routers.mqtt-explorer.tls.domains[0].main: "${DOMAIN_NAME}"
       traefik.http.routers.mqtt-explorer.tls.domains[0].sans: "*.${DOMAIN_NAME}"
       traefik.http.routers.mqtt-explorer.middlewares: "secHeaders@file,authelia-auth@docker,lan-only@file"
-      traefik.http.services.mqtt-explorer.loadbalancer.server.port: "4000"
-      wud.watch: "true"
-      wud.tag.include: '^browser-\d+\.\d+\.\d+$$'
-      wud.display.name: "MQTT Explorer"
-      wud.display.icon: "sh-bunkerm"
-      wud.link.changelog: "https://github.com/smeagolworms4/mqtt-explorer-docker/releases"
+      traefik.http.services.mqtt-explorer.loadbalancer.server.port: "3000"
+      wud.watch: "false"
 
   bunkerm:
     image: *bunkerm-version

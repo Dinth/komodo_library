@@ -1,5 +1,9 @@
 x-versions:
-  languagetool: &languagetool-version "silviof/docker-languagetool:6.6"
+  # Follows :latest: Komodo auto_update redeploys it when a new build appears
+  # (stacks.toml), so WUD is off for it. A stateless checker, nothing to lose
+  # on an upgrade. silviof/docker-languagetool stopped at 6.6 (March 2025);
+  # erikvl87's image tracks every LanguageTool release.
+  languagetool: &languagetool-version "erikvl87/languagetool:latest"
 
 x-logging: &default-logging
   driver: "json-file"
@@ -14,32 +18,19 @@ services:
     hostname: languagetool
     ipc: private
     restart: unless-stopped
-    user: nobody
-    command: ['bash','start.sh']
-    working_dir: /LanguageTool-6.6
-    cap_add:
-      - AUDIT_WRITE
-      - CHOWN
-      - DAC_OVERRIDE
-      - FOWNER
-      - FSETID
-      - KILL
-      - MKNOD
-      - NET_BIND_SERVICE
-      - NET_RAW
-      - SETFCAP
-      - SETGID
-      - SETPCAP
-      - SETUID
-      - SYS_CHROOT
+    # The image runs as its own non-root "languagetool" user and needs no
+    # capabilities.
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
     mem_limit: 1G
     environment:
-      LANGUAGE: "en_GB:en"
-      EXTRAOPTIONS: "-Xmx382M"
+      # HTTPServerConfig fields as langtool_<name>; the n-gram data adds the
+      # confusable-words checks (their/there, loose/lose).
+      langtool_languageModel: "/ngrams"
+      Java_Xms: "256m"
+      Java_Xmx: "512m"
     ports:
       - 8010:8010/tcp
     volumes:
@@ -58,9 +49,7 @@ services:
       traefik.http.routers.languagetool.tls.certresolver: "letsencrypt"
       traefik.http.routers.languagetool.middlewares: "secHeaders@file"
       traefik.http.services.languagetool.loadbalancer.server.port: "8010"
-      wud.watch: "true"
-      wud.tag.include: '^\d+\.\d+$$'
-      wud.link.changelog: 'https://github.com/languagetool-org/languagetool/releases/tag/v$${major}.$${minor}'
+      wud.watch: "false"
       wud.display.name: 'Languagetool'
       wud.display.icon: 'sh:languagetool'
 
