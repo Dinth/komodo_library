@@ -171,7 +171,8 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    mem_limit: 64M
+    # Peaked at 62 MB of 64 MB; room so a kill cannot drop feedback.
+    mem_limit: 128M
     environment:
       TZ: "${TZ}"
       SIGNAL_API: "http://signal-rest-api:8080"

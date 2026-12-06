@@ -38,7 +38,8 @@ x-homepage-common: &homepage-common
     - CHOWN
     - SETGID
     - SETUID
-  mem_limit: 256M
+  # The live widgets fill it: michal's board peaked at 222 MB of 256 MB.
+  mem_limit: 384M
   environment:
     HOMEPAGE_ALLOWED_HOSTS: "fp.${DOMAIN_NAME},10.10.1.13:3008,10.10.1.13:3018"
     PUID: "${DOCKER_PUID}"

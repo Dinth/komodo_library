@@ -13,7 +13,8 @@ services:
     ipc: private
     restart: unless-stopped
     read_only: true
-    mem_limit: 64M
+    # Docker's stats reply for ~190 containers is large; peaked at 56 MB of 64 MB.
+    mem_limit: 128M
     cap_drop:
       - ALL
     security_opt:

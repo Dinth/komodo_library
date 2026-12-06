@@ -303,7 +303,8 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    mem_limit: 64M
+    # Peaked at 62 MB of 64 MB; an OOM kill loses the notification in flight.
+    mem_limit: 128M
     environment:
       TZ: "${TZ}"
       # Same published port Grafana's contact point posts to: signal-rest-api

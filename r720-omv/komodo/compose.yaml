@@ -80,7 +80,8 @@ services:
     security_opt:
       - no-new-privileges:true
     # 512M was too tight: RSS peaked at 477 MiB (93%) over 14 days.
-    mem_limit: 1G
+    # Peaked at 863 MB of 1 GB, which made the memory alert flap ~100 times a week.
+    mem_limit: 2G
     init: true
     depends_on:
       - mongo

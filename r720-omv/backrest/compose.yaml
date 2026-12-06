@@ -79,7 +79,9 @@ services:
       - DAC_READ_SEARCH
     security_opt:
       - no-new-privileges:true
-    mem_limit: 2G
+    # restic's memory follows the repository index, which only grows; it peaked
+    # at 1.8 GB of 2 GB, and an OOM kill during prune leaves the repo locked.
+    mem_limit: 4G
     depends_on:
       backrest-socket-proxy:
         condition: service_healthy

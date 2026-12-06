@@ -24,13 +24,16 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    mem_limit: 1G
+    # Heap 1 GB inside a 2 GB container: at Java's default (a quarter of the
+    # old 1 GB limit) it ran out of heap 39 times in 30 days and checks of a
+    # few words took up to 67 s. The rest is for the n-gram index (mmap).
+    mem_limit: 2G
     environment:
       # HTTPServerConfig fields as langtool_<name>; the n-gram data adds the
       # confusable-words checks (their/there, loose/lose).
       langtool_languageModel: "/ngrams"
       Java_Xms: "256m"
-      Java_Xmx: "512m"
+      Java_Xmx: "1g"
     ports:
       - 8010:8010/tcp
     volumes:
