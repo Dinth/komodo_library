@@ -8,7 +8,7 @@ x-versions:
   # (A YAML anchor can't be interpolated into a string, hence two lines.)
   # yamllint disable-line rule:line-length
   cityville-src: &cityville-src "https://github.com/besuper/CityVilleDotnet.git#v2013-2026.11.25"
-  cityville: &cityville-version "cityville-local:2013-2026.11.25-p1"
+  cityville: &cityville-version "cityville-local:2013-2026.11.25-p2"
   # SQL Server 2022 CU, not 2022-latest. The only DB the app supports
   # (EF Core SqlServer provider). Build list:
   # https://learn.microsoft.com/en-us/troubleshoot/sql/releases/sqlserver-2022/build-versions
@@ -34,6 +34,11 @@ services:
     # of in a one-shot init container means Komodo never sees an exited
     # container and calls the stack unhealthy. No `$` in it: compose would
     # interpolate it.
+    # Second change: the Linux SkiaSharp native library. Upstream references
+    # SkiaSharp alone (Windows/macOS natives only), so every missing-art
+    # placeholder ended in a 500 (DllNotFoundException libSkiaSharp). Keep the
+    # version equal to SkiaSharp's in the csproj; drop this once upstream
+    # ships it (besuper/CityVilleDotnet#166).
     # yamllint disable rule:line-length
     build:
       context: *cityville-src
@@ -41,7 +46,8 @@ services:
         FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
         WORKDIR /src
         COPY . .
-        RUN dotnet publish CityVilleDotnet.Api/CityVilleDotnet.Api.csproj -c Release -o /app/publish \
+        RUN dotnet add CityVilleDotnet.Api/CityVilleDotnet.Api.csproj package SkiaSharp.NativeAssets.Linux.NoDependencies --version 4.154.0 \
+         && dotnet publish CityVilleDotnet.Api/CityVilleDotnet.Api.csproj -c Release -o /app/publish \
          && mv /app/publish/wwwroot /app/publish/wwwroot.dist
         FROM mcr.microsoft.com/dotnet/aspnet:11.0
         WORKDIR /app
