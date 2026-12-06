@@ -552,6 +552,7 @@ repo = "Dinth/komodo_library"
 run_directory = "r720-omv/fgc"
 environment = """
 TZ=[[TZ]]
+DOMAIN_NAME=[[DOMAIN_NAME]]
 SIGNAL_BOT_NUMBER=[[SIGNAL_BOT_NUMBER]]
 SIGNAL_TECH_ID=[[SIGNAL_TECH_ID]]
 ADMIN_EMAIL=[[ADMIN_EMAIL]]

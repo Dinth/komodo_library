@@ -44,7 +44,11 @@ services:
       timeout: 5s
       start_period: 60s
     ports:
-      - "7080:7080" # noVNC web client (password-gated via VNC_PASSWORD)
+      # noVNC web client (password-gated via VNC_PASSWORD). Also served as
+      # https://fgc.${DOMAIN_NAME} behind Authelia and lan-only (labels
+      # below), which is where the Signal links point; the plain-HTTP port
+      # stays published until michal decides it can go.
+      - "7080:7080"
       - "5900:5900" # raw TurboVNC — use a native VNC client (Remmina/TigerVNC) for
                     # reliable drag/slider captchas; browser noVNC drops drag moves
     volumes:
@@ -62,8 +66,10 @@ services:
       # VNC only uses the first 8 characters of this (TurboVNC truncates it).
       VNC_PASSWORD: "${FGC_VNC_PASSWORD}"
       # Base for the links in sign-in alerts; without it they point at
-      # localhost, which is useless from a phone.
-      VNC_URL: "http://10.10.1.13:7080"
+      # localhost, which is useless from a phone. The bot appends
+      # /?autoconnect=true. The Traefik route below: HTTPS, Authelia (one
+      # factor on the LAN/Tailscale) and lan-only, then the VNC password.
+      VNC_URL: "https://fgc.${DOMAIN_NAME}"
       # Seconds the bot waits at any manual step (sign-in, 2FA/e-mail code,
       # captcha). Upstream's 180 is too short once the Signal ping has to reach
       # a phone first; an unanswered wait only skips that store for the run.
@@ -89,7 +95,11 @@ services:
       # ~every 14 days and only when a giveaway exists.
       # legacy (v1.13) redeems Prime's Legacy Games codes, which expire within
       # days; it only runs with LG_EMAIL/LG_PASSWORD set.
-      STORES: "epic,gog,prime,microsoft,aliexpress,itchio,fanatical,indiegala,steam,ubisoft,legacy"
+      # alienware is notify-only: no sign-in and no claim (keys cost ARP
+      # points and a captcha). A new Alienware Arena giveaway becomes one
+      # "claim it yourself" line in the Signal summary, once; without it they
+      # were dropped as "not part of this run".
+      STORES: "epic,gog,prime,microsoft,aliexpress,itchio,fanatical,indiegala,steam,ubisoft,legacy,alienware"
       # --- Common credentials (fallback for per-store overrides) ---
       # No common PASSWORD: every store below sets its own.
       EMAIL: "${ADMIN_EMAIL}"
@@ -161,6 +171,18 @@ services:
       DRYRUN: "0"
     labels:
       autoheal: "true"
+      # noVNC (websockify serves the page and the websocket on 7080) for the
+      # captcha and sign-in steps; same gate as MQTT Explorer.
+      traefik.enable: "true"
+      traefik.docker.network: "traefik"
+      traefik.http.routers.fgc.rule: "Host(`fgc.${DOMAIN_NAME}`)"
+      traefik.http.routers.fgc.entrypoints: "websecure"
+      traefik.http.routers.fgc.tls: "true"
+      traefik.http.routers.fgc.tls.certresolver: "letsencrypt"
+      traefik.http.routers.fgc.tls.domains[0].main: "${DOMAIN_NAME}"
+      traefik.http.routers.fgc.tls.domains[0].sans: "*.${DOMAIN_NAME}"
+      traefik.http.routers.fgc.middlewares: "secHeaders@file,authelia-auth@docker,lan-only@file"
+      traefik.http.services.fgc.loadbalancer.server.port: "7080"
       wud.watch: "true"
       # Upstream tags are 2-part (v1.1), so no $${patch} component here.
       wud.tag.include: '^v\d+\.\d+$$'
@@ -170,6 +192,7 @@ services:
       - fgc
       # For NOTIFY above; the signal-rest-api stack owns this network.
       - signal-rest-api
+      - traefik
     logging: *default-logging
 
 networks:
@@ -178,4 +201,6 @@ networks:
     driver: bridge
     external: false
   signal-rest-api:
+    external: true
+  traefik:
     external: true
