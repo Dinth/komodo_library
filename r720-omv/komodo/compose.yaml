@@ -97,7 +97,10 @@ services:
       KOMODO_TITLE: "Komodo"
       KOMODO_FIRST_SERVER: "https://host.docker.internal:8120"
       KOMODO_DISABLE_CONFIRM_DIALOG: "true"
-      KOMODO_MONITORING_INTERVAL: "15-sec"
+      # How often core samples server stats for its own charts and alerts.
+      # 1-min instead of 15-sec cuts the core's CPU; Grafana (node-exporter,
+      # cAdvisor) keeps the fine-grained history.
+      KOMODO_MONITORING_INTERVAL: "1-min"
       KOMODO_RESOURCE_POLL_INTERVAL: "5-min"
       KOMODO_LOCAL_AUTH: "true"
       # No self-sign-up on the LAN-wide Traefik route; new users are created
