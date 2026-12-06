@@ -255,8 +255,12 @@ services:
       # offered. The next CU contains their fixes.
       # mcr.microsoft.com needs a WUD registry (custom type, anonymous) in the
       # wud stack, or this container reports "Unsupported Registry".
-      wud.tag.include: '^2022-CU\d+-ubuntu-22\.04$$'
-      wud.tag.transform: '^2022-CU(\d+)-ubuntu-22\.04$$ => 16.$$1.0'
+      # Security-only releases between CUs are tagged 2022-CU<n>-GDR<m>; the
+      # transform maps CU27 -> 16.27.0, CU27-GDR2 -> 16.27.2, CU28 -> 16.28.0,
+      # so WUD orders and announces both kinds (checked against WUD's own tag
+      # code 2026-12-06).
+      wud.tag.include: '^2022-CU\d+(-GDR\d+)?-ubuntu-22\.04$$'
+      wud.tag.transform: '^2022-CU(\d+)(?:-GDR(\d+))?-ubuntu-22\.04$$ => 16.$$1.$$2'
       wud.display.name: "CityVille - SQL Server"
       wud.display.icon: "sh:microsoft-sql-server"
       # The per-CU release notes live at KB-numbered URLs that can't be built
