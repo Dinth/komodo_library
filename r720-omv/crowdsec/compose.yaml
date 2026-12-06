@@ -95,15 +95,22 @@ services:
     # config dir, and the image ships local_api_credentials.yaml in it as
     # root:root 0600. A non-root user can't read that file, so rsync fails and
     # set -e stops the entrypoint. It also installs hub items into
-    # /etc/crowdsec/hub on every start. cap_drop ALL still applies: root owns
+    # /etc/crowdsec/hub on every start. cap_drop ALL still applies (plus SETUID/SETGID, below): root owns
     # every file it writes here, so it needs no CHOWN or DAC_OVERRIDE. The
     # docker socket (0660, group DOCKER_SOCKET_GID) is reached through
-    # group_add, not DAC_OVERRIDE. Ports 8080 and 6060 are > 1024. No cap_add.
+    # group_add, not DAC_OVERRIDE. Ports 8080 and 6060 are > 1024.
     user: "0:0"
     group_add:
       - "${DOCKER_SOCKET_GID}"
     cap_drop:
       - ALL
+    # The notification plugins (Signal) are started by the LAPI as
+    # nobody:nogroup (plugin_config); switching to that user needs these two.
+    # Without them the LAPI dies at start: "fork/exec .../notification-http:
+    # operation not permitted".
+    cap_add:
+      - SETUID
+      - SETGID
     security_opt:
       - no-new-privileges:true
     mem_limit: 512M
