@@ -36,6 +36,13 @@ services:
       Java_Xmx: "1g"
     ports:
       - 8010:8010/tcp
+    # The IT share's OMV ACL shuts out the image's user (uid 100, "_apt" on the
+    # host), so the n-gram folder alone carries an extra ACL entry,
+    # u:100:rX (recursive + default; set 2026-12-06). If OMV re-applies the
+    # share's privileges recursively, the log says "ngram index dir /ngrams/en
+    # not found" and the confusable-word rules go quiet. Running as
+    # DOCKER_PUID instead does not work: start.sh then cannot write its
+    # config.properties and the n-gram setting is lost.
     volumes:
       - /Data/IT/languagetool_ngrams:/ngrams:ro
     networks:
