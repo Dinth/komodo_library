@@ -274,23 +274,17 @@ DOMAIN_NAME=[[DOMAIN_NAME]]
 [[stack]]
 name = "bunkerm"
 description = """
-MQTT broker (BunkerM / Mosquitto) + MQTT Explorer web UI.
-MQTT: 10.10.1.13:1883
-BunkerM UI: http://10.10.1.13:2000
-MQTT Explorer: https://mqtt.wickhay.uk (Authelia, LAN only)"""
+MQTT broker (BunkerM / Mosquitto) with its management UI.
+MQTT: 10.10.1.12:1883
+BunkerM UI: http://10.10.1.12:2000
+Moved from r720-omv 2026-12-06; MQTT Explorer is its own stack there."""
 tags = ["stacks"]
 [stack.config]
-server = "r720-omv"
+server = "r230-nixos"
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
-run_directory = "r720-omv/bunkerm"
-# MQTT Explorer follows :latest and is redeployed when it changes; BunkerM
-# stays version-pinned (WUD).
-poll_for_updates = true
-auto_update = true
-auto_update_skip_services = ["bunkerm"]
+run_directory = "r230-nixos/bunkerm"
 environment = """
-DOMAIN_NAME=[[DOMAIN_NAME]]
 TZ=[[TZ]]
 """
 
@@ -1144,6 +1138,27 @@ DOMAIN_NAME=[[DOMAIN_NAME]]
 TZ=[[TZ]]
 DOCKER_PUID=[[DOCKER_PUID]]
 DOCKER_PGID=[[DOCKER_PGID]]
+"""
+
+##
+
+[[stack]]
+name = "mqtt-explorer"
+description = """
+MQTT Explorer web UI (Authelia, LAN only) for the BunkerM broker on r230-nixos.
+Split out of the bunkerm stack 2026-12-06."""
+tags = ["stacks"]
+[stack.config]
+server = "r720-omv"
+git_account = "michal@gawronskikot.com"
+repo = "Dinth/komodo_library"
+run_directory = "r720-omv/mqtt-explorer"
+# Follows :latest and is redeployed when it changes.
+poll_for_updates = true
+auto_update = true
+environment = """
+DOMAIN_NAME=[[DOMAIN_NAME]]
+TZ=[[TZ]]
 """
 
 ##

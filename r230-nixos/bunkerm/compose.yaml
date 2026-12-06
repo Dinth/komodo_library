@@ -1,0 +1,77 @@
+x-versions:
+  bunkerm: &bunkerm-version "bunkeriot/bunkerm:v2.1.0"
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# MQTT broker (Mosquitto) with BunkerM's management UI. Moved from r720-omv
+# on 2026-12-06; MQTT Explorer stayed there as its own stack (it needs
+# Traefik, which r230 doesn't run).
+services:
+  bunkerm:
+    image: *bunkerm-version
+    container_name: bunkerm
+    hostname: bunkerm
+    ipc: private
+    restart: unless-stopped
+    # Starts as root: start.sh chowns the password file and supervisord
+    # drops Mosquitto to its own user (uid 100); the APIs stay root.
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+      - DAC_OVERRIDE
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768M
+    healthcheck:
+      # The UI and the broker both: the UI alone stayed "healthy" for three
+      # weeks while Mosquitto sat in FATAL. 127.0.0.1, not localhost:
+      # busybox wget tries ::1 first and the UI only listens on IPv4.
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:2000 && nc -z 127.0.0.1 1900 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    environment:
+      TZ: "${TZ}"
+      HOST_ADDRESS: "10.10.1.12"
+    ports:
+      # Mosquitto listens on 1900 in this image (1883 inside the container is
+      # nothing); clients keep the standard port.
+      - "1883:1900"
+      - "2000:2000"
+    volumes:
+      # Both folders were seeded once from the image (mosquitto.conf, conf.d/,
+      # dynamic-security.json): mounted empty, they hide the image's copies
+      # and Mosquitto exits at start with no config file.
+      - "/opt/docker/bunkerm/bunkerm_config:/etc/mosquitto"
+      - "/opt/docker/bunkerm/bunkerm_data:/var/lib/mosquitto"
+      # UI accounts, API key, instance id and anomaly DB (2.x keeps them
+      # here; 1.x's /data folder is no longer read).
+      - "/opt/docker/bunkerm/bunkerm_ui:/nextjs/data"
+      # The image ships no tzdata, so TZ can't be resolved and agent-api
+      # (tzlocal/APScheduler) crash-loops into FATAL. Lend it the host's
+      # (NixOS keeps it in /etc/zoneinfo, not /usr/share/zoneinfo).
+      - "/etc/zoneinfo:/usr/share/zoneinfo:ro"
+      - "/etc/localtime:/etc/localtime:ro"
+    networks:
+      - bunkerm
+    logging: *default-logging
+    labels:
+      autoheal: "true"
+      wud.watch: "true"
+      wud.tag.include: '^v?\d+\.\d+\.\d+$$'
+      wud.display.name: "BunkerM"
+      wud.display.icon: "sh:bunkerm"
+      wud.link.changelog: "https://github.com/bunkeriot/BunkerM/releases/tag/v$${major}.$${minor}.$${patch}"
+
+networks:
+  bunkerm:
+    name: bunkerm
+    driver: bridge
