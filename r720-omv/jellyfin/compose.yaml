@@ -94,10 +94,11 @@ services:
       - /Data/DocumentaryShows:/documentary_shows
       - /Data/Movies:/movies
       - /Data/IT/pinchflat_downloads:/youtube
-      # TVHeadend's DVR output. Read-only on purpose: TVH owns recording and
-      # deletion (it is the only side that knows about EPG-triggered timers and
-      # in-progress recordings), Jellyfin just presents the finished files.
-      - /Data/LiveTV:/livetv:ro
+      # Jellyfin's own recorder writes here (Dashboard -> Live TV recording
+      # path /livetv, 2 min before / 5 min after). TVH only hands Jellyfin a
+      # plain playlist, so the Record button in Jellyfin apps never reaches
+      # TVH's DVR. The folder is owned by MEDIA_PUID, so writable is enough.
+      - /Data/LiveTV:/livetv
       # Same tree Navidrome serves (also mounted :ro there), so the music is
       # playable from Jellyfin apps too. Read-only because Lidarr owns the
       # files. Jellyfin keeps its own play counts and favourites, separate from
