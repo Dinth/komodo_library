@@ -222,7 +222,12 @@ services:
       # doesn't silently sit at 4k. Per-model num_ctx (24k for the 14B-Q6) is set
       # in OpenWebUI's Advanced Params and overrides this.
       OLLAMA_CONTEXT_LENGTH: "8192"
-      OLLAMA_KEEP_ALIVE: "30m"
+      # 24h, not 30m (2026-12-06): with 30m, gemma4:12b-32k was unloaded after
+      # every quiet half hour and reloaded ~13 times a day, 8-16 s each.
+      # HealthLog gives a reaction line only 12 s, so a reload alone made it
+      # time out. The three models fit together (see above); a bigger model
+      # asked for by hand still pushes one out, as before.
+      OLLAMA_KEEP_ALIVE: "24h"
       OLLAMA_DEBUG: "1"
       OLLAMA_FLASH_ATTENTION: "1"
       OLLAMA_KV_CACHE_TYPE: "q8_0"
