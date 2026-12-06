@@ -118,6 +118,17 @@ services:
       # the per-email limit is what protects an account. TRUSTED_PROXIES stays
       # unset (single proxy, per upstream docs).
       RATE_LIMITING_ENABLED: "true"
+      # Sign-in through Authelia (OIDC client "karakeep", policy
+      # lan_one_factor: one factor on the LAN, two from outside). Callback:
+      # https://keep.${DOMAIN_NAME}/api/auth/callback/custom; PKCE is sent.
+      OAUTH_WELLKNOWN_URL: "https://id.${DOMAIN_NAME}/.well-known/openid-configuration"
+      OAUTH_CLIENT_ID: "karakeep"
+      OAUTH_CLIENT_SECRET: "${KARAKEEP_OAUTH_CLIENT_SECRET}"
+      OAUTH_PROVIDER_NAME: "Authelia"
+      # TEMPORARY: lets the first Authelia sign-in attach to the existing
+      # account with the same e-mail. Remove once both users have signed in
+      # once, together with switching DISABLE_PASSWORD_AUTH on.
+      OAUTH_ALLOW_DANGEROUS_EMAIL_ACCOUNT_LINKING: "true"
       # Embeddings power the Semantic/Hybrid search modes and feed similar
       # bookmarks' tags into the tagging prompt (less tag sprawl). Not on by
       # default with Ollama. nomic-embed-text is already resident for ZeroClaw
