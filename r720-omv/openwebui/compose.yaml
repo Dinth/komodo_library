@@ -393,6 +393,8 @@ services:
       traefik.http.routers.ollama-metrics.rule: "PathPrefix(`/`)"
       traefik.http.routers.ollama-metrics.middlewares: "trusted-allowlist@docker"
       traefik.http.routers.ollama-metrics.service: "ollama-metrics"
+      # No access-log lines: nearly all of it is Prometheus scrapes.
+      traefik.http.routers.ollama-metrics.observability.accesslogs: "false"
       traefik.http.services.ollama-metrics.loadbalancer.server.port: "8080"
       wud.watch: "true"
       wud.tag.include: '^latest$$'
