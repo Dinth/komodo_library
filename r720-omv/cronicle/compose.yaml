@@ -20,6 +20,14 @@ services:
 #    entrypoint:
 #      - docker-entrypoint.sh
 #    command: ['node','bin/docker-entrypoint.js']
+    # The image's /entrypoint.sh hard-codes `export CRONICLE_echo=1`, which
+    # overrides CRONICLE_echo below. Start a copy of it without that one line
+    # so the compose value applies. If upstream rewords the line, nothing
+    # matches and Cronicle just echoes everything again (the old behaviour).
+    command:
+      - sh
+      - -c
+      - sed '/^export CRONICLE_echo=/d' /entrypoint.sh > /tmp/entrypoint.sh && exec sh /tmp/entrypoint.sh || exec sh /entrypoint.sh
     cap_drop:
       - ALL
     security_opt:
