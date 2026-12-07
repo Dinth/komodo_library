@@ -63,9 +63,18 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
-    mem_limit: 512M
+    # Trivy and Grype each load a vulnerability DB of several hundred MB, and
+    # images here run to several GB (Ollama, Frigate, Immich ML): 512M with 5
+    # parallel scans could not finish one. 4G with two at a time.
+    mem_limit: 4G
     environment:
-      MAX_CONCURRENT_SCANS: "5"
+      MAX_CONCURRENT_SCANS: "2"
+      # Default list minus dive: dive measures layer efficiency, not
+      # vulnerabilities, and is the slowest step on multi-GB images.
+      ENABLED_SCANNERS: "trivy,grype,syft,dockle,osv"
+      # HarborGuard 0.2b stores a scheduled scan's cron string but never runs
+      # it (no scheduler reads schedule/nextRunAt). The weekly scan and the
+      # monthly digest are Cronicle events: harborguard_scan, harborguard_digest.
       PORT: "3005"
       DATABASE_URL: "postgresql://harborguard:${HARBORGUARD_DB_PASS}@harborguard-postgres:5432/harborguard"
       HEALTH_CHECK_ENABLED: "true"
