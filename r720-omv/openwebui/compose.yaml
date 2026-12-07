@@ -228,7 +228,10 @@ services:
       # time out. The three models fit together (see above); a bigger model
       # asked for by hand still pushes one out, as before.
       OLLAMA_KEEP_ALIVE: "24h"
-      OLLAMA_DEBUG: "1"
+      # "1" during the September tuning described above; it logged ~58k lines a
+      # day (mostly the scheduler narrating status polls). Set "1" again for the
+      # next investigation, then back.
+      OLLAMA_DEBUG: "0"
       OLLAMA_FLASH_ATTENTION: "1"
       OLLAMA_KV_CACHE_TYPE: "q8_0"
       OLLAMA_LOAD_TIMEOUT: "10m"
@@ -655,6 +658,11 @@ services:
       ENABLE_SIGNUP: "false"
       WEBUI_AUTH: "true"
       WEBUI_SECRET_KEY: "${OPENWEBUI_SECRET_KEY}"
+      # Browsers may call the API only from the app's own addresses (was "*",
+      # any website). Also the socket.io origin check, so the LAN port stays
+      # listed or chats opened there stop streaming. Server-side callers (HA,
+      # ZeroClaw, Homepage) send no Origin and are unaffected.
+      CORS_ALLOW_ORIGIN: "https://ai.${DOMAIN_NAME};http://10.10.1.13:3311"
       SCARF_NO_ANALYTICS: "true"
       DO_NOT_TRACK: "true"
       ANONYMIZED_TELEMETRY: "false"
