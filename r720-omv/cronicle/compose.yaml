@@ -38,7 +38,13 @@ services:
     mem_limit: 512M
     environment:
       CRONICLE_color: "1"
-      CRONICLE_echo: "1"
+      # Echo only errors to the container log (and so to Loki). "1" echoed every
+      # line: ~14,000 a day, mostly storage bookkeeping, and each "job finished"
+      # line printed the job's full settings, including the bank importers'
+      # URLs with their `secret` parameter. A space-separated list matches the
+      # log component or category (pixl-server); this keeps ~24 lines a day.
+      # The full log is still in cronicle_logs/.
+      CRONICLE_echo: "Error error"
       CRONICLE_foreground: "1"
       CRONICLE_base_app_url: "http://10.10.1.13:3012"
       CRONICLE_secret_key: "${CRONICLE_SECRET_KEY}"
