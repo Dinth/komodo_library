@@ -47,8 +47,15 @@ services:
       EBUSD_DEVICE: "ens:10.25.0.8:9999"
       EBUSD_MQTTUSER: "${EBUSD_MQTTUSER}"
       EBUSD_MQTTPASS: "${EBUSD_MQTTPASS}"
+    # Healthy = ebusd hears the bus, not merely "the daemon answers": plain
+    # `ebusctl info` succeeded all through an 8-minute adapter outage on
+    # 2026-12-07, so the autoheal label below could never act. Unhealthy after
+    # ~90 s without signal; autoheal then restarts ebusd, which re-opens the
+    # TCP session to the adapter. During an outage of the adapter itself that
+    # repeats quietly every few minutes until the bus is back (r230's autoheal
+    # sends no notifications).
     healthcheck:
-      test: ["CMD", "ebusctl", "info"]
+      test: ["CMD-SHELL", "ebusctl info | grep -q 'signal: acquired'"]
       interval: 30s
       timeout: 10s
       retries: 3
