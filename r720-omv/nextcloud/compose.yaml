@@ -1,13 +1,13 @@
 x-versions:
   nextcloud: &nextcloud-version "linuxserver/nextcloud:35.0.3"
   valkey: &valkey-version "docker.io/valkey/valkey:9.2.1-alpine"
-  # imaginary and nextcloud-mcp follow :latest and the Komodo stack has
-  # auto_update on (stacks.toml), skipping every other service: Global Auto
-  # Update redeploys them when a new image lands (checked every 8 h). WUD
-  # ignores them.
-  imaginary: &imaginary-version "ghcr.io/nextcloud-releases/aio-imaginary:latest"
+  # Pinned and watched by WUD since 2026-12-07. On :latest with Komodo
+  # auto_update, nextcloud-mcp was redeployed 20 times in 30 days and each
+  # restart cut ZeroClaw's session. (auto_update in stacks.toml now finds
+  # nothing to do.)
+  imaginary: &imaginary-version "ghcr.io/nextcloud-releases/aio-imaginary:20261202_125732"
   collabora: &collabora-version "collabora/code:26.04.6.2.1"
-  nextcloud-mcp: &nextcloud-mcp-version "ghcr.io/cbcoutinho/nextcloud-mcp-server:latest"
+  nextcloud-mcp: &nextcloud-mcp-version "ghcr.io/cbcoutinho/nextcloud-mcp-server:0.248.0"
   postgres: &postgres-version "postgres:18.7-alpine"
 
 x-logging: &default-logging
@@ -104,8 +104,10 @@ services:
       autoheal: "true"
       wud.display.name: "Nextcloud - Imaginary"
       wud.display.icon: "sh:nextcloud"
-      # Komodo auto_update keeps :latest current (see x-versions).
-      wud.watch: "false"
+      wud.watch: "true"
+      # Date-stamped builds only (no semver published).
+      wud.tag.include: '^\d{8}_\d{6}$$'
+      wud.link.doc: "https://github.com/nextcloud/all-in-one/tree/main/Containers/imaginary"
 
   nextcloud-collabora:
     image: *collabora-version
@@ -241,6 +243,17 @@ services:
         target: /config/php/php-local.ini
       - source: nextcloud-fpm-pool
         target: /config/php/www2.conf
+      # Picks up Assistant tasks as they arrive instead of at the next
+      # five-minute cron run. An s6 service inside this container (LSIO
+      # custom-services hook), not a sidecar.
+      - source: nextcloud-taskworker
+        target: /custom-services.d/taskprocessing-worker
+        mode: 0755
+      # Weekly app updates (WUD watches the image, not the apps in it). Root's
+      # crontab runs /etc/periodic/weekly on Saturdays at 03:00.
+      - source: nextcloud-app-update
+        target: /etc/periodic/weekly/nextcloud-app-update
+        mode: 0755
     networks:
       - nextcloud
       - traefik
@@ -249,7 +262,7 @@ services:
       autoheal: "true"
       # compose doesn't hash configs: content; bump this whenever either
       # nextcloud-php-ini or nextcloud-fpm-pool changes to force a recreate.
-      config.revision: "1"
+      config.revision: "2"
       traefik.enable: "true"
       traefik.http.routers.nextcloud.rule: "Host(`nc.${DOMAIN_NAME}`)"
       traefik.http.routers.nextcloud.entrypoints: "websecure"
@@ -329,8 +342,9 @@ services:
         max-file: "2"
     labels:
       autoheal: "true"
-      # Komodo auto_update keeps :latest current (see x-versions).
-      wud.watch: "false"
+      wud.watch: "true"
+      wud.tag.include: '^\d+\.\d+\.\d+$$'
+      wud.link.changelog: "https://github.com/cbcoutinho/nextcloud-mcp-server/releases/tag/v$${major}.$${minor}.$${patch}"
       wud.display.name: "Nextcloud - MCP"
       wud.display.icon: "sh:nextcloud"
 
@@ -389,14 +403,33 @@ configs:
       memory_limit = 4096M
       upload_max_filesize = 16G
       post_max_size = 16G
+      ; APCu is memcache.local (the per-process cache); 32M default is small.
+      apc.shm_size = 128M
   nextcloud-fpm-pool:
     content: |
       [www]
       pm = dynamic
-      pm.max_children = 120
+      ; 120 x 4G memory_limit could never fit the 6G container. 30 is ample
+      ; for five accounts (18 run on a normal day).
+      pm.max_children = 30
       pm.start_servers = 12
       pm.min_spare_servers = 6
       pm.max_spare_servers = 18
+  nextcloud-taskworker:
+    content: |
+      #!/usr/bin/with-contenv bash
+      # Nextcloud TaskProcessing worker (Assistant). Exits after 5 minutes and
+      # s6 restarts it, so config and app updates are picked up.
+      if ! s6-setuidgid abc php /app/www/public/occ status 2>/dev/null | grep -q 'installed: true'; then
+        sleep 60; exit 0
+      fi
+      exec s6-setuidgid abc php /app/www/public/occ background-job:worker -t 300 'OC\TaskProcessing\SynchronousBackgroundJob'
+  nextcloud-app-update:
+    content: |
+      #!/bin/sh
+      # Installs app updates compatible with this Nextcloud; output goes to
+      # the container log.
+      s6-setuidgid abc php /app/www/public/occ app:update --all > /proc/1/fd/1 2>&1
 
 networks:
   nextcloud:
