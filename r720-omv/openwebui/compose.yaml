@@ -853,8 +853,10 @@ services:
     ipc: private
     mem_limit: 768M
     healthcheck:
-      # Image is Ubuntu-based, bash exists.
-      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/8686' || exit 1"]
+      # A JSON-RPC call, not just the open port: the daemon must answer and have
+      # the bot account loaded (listAccounts lists it). Local only, no request to
+      # Signal's servers. curl is in the image.
+      test: ["CMD-SHELL", "curl -sf -m 8 -H 'Content-Type: application/json' -d '{\"jsonrpc\":\"2.0\",\"method\":\"listAccounts\",\"id\":1}' http://127.0.0.1:8686/api/v1/rpc | grep -q '\"number\"'"]
       interval: 30s
       timeout: 10s
       retries: 3

@@ -97,13 +97,16 @@ services:
       - /opt/docker/secops/misp_gnuPG:/var/www/MISP/.gnupg
       - /opt/docker/secops/misp_customimages:/var/www/MISP/app/webroot/img/custom
       - /etc/localtime:/etc/localtime:ro
+      - ./misp-fpm-check.php:/opt/healthcheck/misp-fpm-check.php:ro
     depends_on:
       misp-mariadb: { condition: service_healthy }
       misp-valkey: { condition: service_healthy }
       misp-modules: { condition: service_started }
     healthcheck:
-      # Upstream's check: FPM accepting connections (there's no HTTP here).
-      test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/9002"]
+      # FPM must answer a FastCGI request (its status page, same pool as MISP),
+      # not merely accept the TCP connection as upstream's check does. No
+      # session, no DB or Redis call. See misp-fpm-check.php.
+      test: ["CMD", "php", "/opt/healthcheck/misp-fpm-check.php"]
       interval: 30s
       timeout: 10s
       retries: 5
