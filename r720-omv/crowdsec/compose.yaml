@@ -477,6 +477,9 @@ configs:
       name: signal_now
       log_level: info
       group_wait: 30s
+      # Batch size. Unset counts as 1: the broker splits every flush into
+      # group_threshold-sized chunks, i.e. one message per ban.
+      group_threshold: 100
       format: |
         CrowdSec banned password guessing:
         {{range .}}- {{.Source.IP}} ({{.Source.Cn}}, {{.Source.AsName}}): {{.Scenario}}
@@ -490,7 +493,11 @@ configs:
       type: http
       name: signal_digest
       log_level: info
+      # Flushes 24 h after the LAPI started and every 24 h after that.
       group_wait: 24h
+      # Never reached in a day, so the timer decides; it is also the batch
+      # size. Unset counts as 1 and the day's bans went out one message each.
+      group_threshold: 1000
       format: |
         CrowdSec daily digest, exploit attempts and admin-page probes (all banned):
         {{range .}}- {{.Source.IP}} ({{.Source.Cn}}, {{.Source.AsName}}): {{.Scenario}}
