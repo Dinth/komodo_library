@@ -2,7 +2,7 @@ x-versions:
   immich-server: &immich-server-version "ghcr.io/immich-app/immich-server:v3.4.2"
   immich-ml: &immich-ml-version "ghcr.io/immich-app/immich-machine-learning:v3.4.2-cuda"
   valkey: &valkey-version "docker.io/valkey/valkey:9.2.1-alpine"
-  postgres: &postgres-version "ghcr.io/immich-app/postgres:18-vectorchord1.1.1-pgvector0.8.7"
+  postgres: &postgres-version "ghcr.io/immich-app/postgres:18-vectorchord1.5.0-pgvector0.8.7"
 
 x-logging: &default-logging
   driver: "json-file"
@@ -223,7 +223,8 @@ services:
     labels:
       wud.watch: "true"
       # Held to PG18 + vectorchord 1.x (immich v3.4 accepts >=0.3 <2).
-      # Immich runs ALTER EXTENSION vchord UPDATE + reindex itself on start.
+      # Immich runs ALTER EXTENSION vchord UPDATE + reindex itself on start;
+      # after that an older-vchord image is refused (restore a dump instead).
       # The anchored $$ keeps the -upgrade variants out.
       wud.tag.include: '^18-vectorchord1\.\d+\.\d+-pgvector0\.\d+\.\d+$$'
       # Compare on the vectorchord version. Untransformed, semver coercion
@@ -234,8 +235,10 @@ services:
       # digest has to be watched as well.
       wud.watch.digest: "true"
       wud.display.name: "Immich - Postgres"
-      # The transform above reduces the tag to the VectorChord version.
-      wud.link.changelog: 'https://github.com/tensorchord/VectorChord/releases/tag/$${major}.$${minor}.$${patch}'
+      # The transform above reduces the tag to the VectorChord version. Since
+      # 1.5.0 Immich builds from the pgsty/vchord fork (tensorchord stopped
+      # at 1.1.1); 1.4.0 has no release page, only docs/release-notes/1.4.0.md.
+      wud.link.changelog: 'https://github.com/pgsty/vchord/releases/tag/$${major}.$${minor}.$${patch}'
       wud.display.icon: "sh-immich"
 
 networks:
