@@ -265,3 +265,26 @@ name = "Redeploy piped"
 executions = [
   { execution.type = "DeployStack", execution.params.stack = "piped" },
 ]
+
+# Last on purpose: it runs only when every stage above succeeded. The Uptime
+# Kuma push monitor "Komodo weekly image rebuild" (8-day heartbeat) then
+# alerts when a Sunday run stops early or never starts.
+[[procedure.config.stage]]
+name = "Report to Uptime Kuma"
+executions = [
+  { execution.type = "RunAction", execution.params.action = "kuma-push-rebuild" },
+]
+
+# The push address holds the monitor's token, so it lives in the Komodo
+# variable KUMA_PUSH_REBUILD_URL, not in this public file.
+[[action]]
+name = "kuma-push-rebuild"
+tags = ["builds"]
+description = "Tells Uptime Kuma that rebuild-local-images finished every stage."
+[action.config]
+file_contents = """
+const v = await komodo.read("GetVariable", { name: "KUMA_PUSH_REBUILD_URL" });
+const r = await fetch(v.value);
+if (!r.ok) throw new Error(`Uptime Kuma push answered ${r.status}`);
+console.log(`Uptime Kuma push: ${r.status}`);
+"""

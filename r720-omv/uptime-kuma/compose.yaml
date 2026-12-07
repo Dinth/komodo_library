@@ -80,6 +80,9 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+    # 3001 stays published: Home Assistant's Uptime Kuma integration and the
+    # Homepage widget read it directly. Browsers use https://uptime.${DOMAIN_NAME}
+    # (LAN only), so the sign-in no longer crosses the network in plain HTTP.
     ports:
       - 3001:3001/tcp
     volumes:
@@ -87,9 +90,21 @@ services:
     networks:
       - uptime-kuma
       - signal-rest-api
+      - traefik
     logging: *default-logging
     labels:
       autoheal: "true"
+      traefik.enable: "true"
+      traefik.docker.network: "traefik"
+      traefik.http.routers.uptime-kuma.rule: "Host(`uptime.${DOMAIN_NAME}`)"
+      traefik.http.routers.uptime-kuma.entrypoints: "websecure"
+      traefik.http.routers.uptime-kuma.tls: "true"
+      traefik.http.routers.uptime-kuma.tls.certresolver: "letsencrypt"
+      traefik.http.routers.uptime-kuma.tls.domains[0].main: "${DOMAIN_NAME}"
+      traefik.http.routers.uptime-kuma.tls.domains[0].sans: "*.${DOMAIN_NAME}"
+      # Kuma has its own login (with its own two-factor), so no Authelia in front.
+      traefik.http.routers.uptime-kuma.middlewares: "secHeaders@file,lan-only@file"
+      traefik.http.services.uptime-kuma.loadbalancer.server.port: "3001"
       wud.watch: 'true'
       wud.display.icon: 'sh-uptime-kuma'
       wud.display.name: 'Uptime Kuma'
@@ -102,4 +117,6 @@ networks:
     driver: bridge
     external: false
   signal-rest-api:
+    external: true
+  traefik:
     external: true
