@@ -108,7 +108,8 @@ services:
       DB_USERNAME: "hortusfox"
       DB_CHARSET: "utf8mb4"
       DB_PASSWORD: "${HORTUSFOX_DB_PASS}"
-      APP_DEBUG: "true"
+      # Debug pages show internals (paths, queries) on errors; development only.
+      APP_DEBUG: "false"
     depends_on:
       hortusfox-mariadb:
         condition: service_healthy
@@ -123,6 +124,7 @@ services:
       - /opt/docker/hortusfox/hortusfox_images:/var/www/html/public/img
     networks:
       - hortusfox
+      - traefik
     logging: *default-logging
     # Health check: / answers 302 to the login page; the redirect itself counts as up.
     healthcheck:
@@ -134,6 +136,20 @@ services:
       start_interval: 5s
     labels:
       autoheal: "true"
+      # https://plants.${DOMAIN_NAME}, LAN only. The phone app (PWA) installs
+      # only over HTTPS. HortusFox keeps its own login: its proxy sign-in
+      # whitelist is an exact address match, and Traefik's address on the
+      # traefik network is not fixed. Port 4142 stays for direct LAN use.
+      traefik.enable: "true"
+      traefik.docker.network: "traefik"
+      traefik.http.routers.hortusfox.rule: "Host(`plants.${DOMAIN_NAME}`)"
+      traefik.http.routers.hortusfox.entrypoints: "websecure"
+      traefik.http.routers.hortusfox.tls: "true"
+      traefik.http.routers.hortusfox.tls.certresolver: "letsencrypt"
+      traefik.http.routers.hortusfox.tls.domains[0].main: "${DOMAIN_NAME}"
+      traefik.http.routers.hortusfox.tls.domains[0].sans: "*.${DOMAIN_NAME}"
+      traefik.http.routers.hortusfox.middlewares: "secHeaders@file,lan-only@file"
+      traefik.http.services.hortusfox.loadbalancer.server.port: "80"
       wud.watch: "true"
       wud.tag.include: '^v\d+\.\d+$$'
       wud.link.changelog: 'https://github.com/danielbrendel/hortusfox-web/releases/tag/v$${major}.$${minor}'
@@ -146,4 +162,6 @@ networks:
     driver: bridge
     external: false
   adminer:
+    external: true
+  traefik:
     external: true
