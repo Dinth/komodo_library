@@ -6,7 +6,7 @@ x-versions:
   # 4.9.0 renamed metrics to DCGM 4.7 names (+unit changes); 4.10.0 renamed PCIE_{RX,TX}_BYTES -> *_PER_SECOND;
   # dashboards/alert use "new or old" queries
   dcgm-exporter: &dcgm-exporter-version "nvidia/dcgm-exporter:4.8.0-4.10.0-distroless"
-  blackbox-exporter: &blackbox-exporter-version "prom/blackbox-exporter:v0.29.1"
+  blackbox-exporter: &blackbox-exporter-version "prom/blackbox-exporter:v0.30.0"
   snmp-exporter: &snmp-exporter-version "prom/snmp-exporter:v0.31.0"
   adguard-exporter: &adguard-exporter-version "ghcr.io/henrywhitaker3/adguard-exporter:v1.2.3"
   # Follows :latest — Komodo auto_update redeploys it (stacks.toml auto_update_skip_services pins every other service). WUD off for it.
