@@ -29,7 +29,9 @@ services:
       HBOX_WEB_PORT: "7745"
       # Max attachment upload in MB (default 10 is far too small for receipts/manuals).
       HBOX_WEB_MAX_UPLOAD_SIZE: "512"
-      HBOX_LOG_LEVEL: "info"
+      # "info" logs every request on arrival and completion, so the 30 s health
+      # check was 11,500 of 11,600 lines a day. "warn" keeps the real ones.
+      HBOX_LOG_LEVEL: "warn"
       HBOX_LOG_FORMAT: "json"
       # Stays false: OIDC login auto-provisions the user and their group and
       # never consults this flag (LoginOIDC -> registerOIDCUser), so SSO is the
