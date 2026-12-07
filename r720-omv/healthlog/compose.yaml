@@ -1,5 +1,5 @@
 x-versions:
-  healthlog: &healthlog-version "ghcr.io/mbombeck/healthlog:1.49.1"
+  healthlog: &healthlog-version "ghcr.io/mbombeck/healthlog:1.50.0"
   # Same major as upstream's compose since 1.46. Its one-shot `db-upgrade`
   # service (moves a Postgres 16 `pgdata` volume into 18) is left out: this
   # stack has run 18 from the start. Since 1.49 the image's pg_dump and
@@ -86,6 +86,13 @@ services:
       # X-Forwarded-For entry. Wrong value = every anonymous caller shares one
       # rate-limit bucket. Becomes 2 if Cloudflare is ever put in front.
       TRUST_PROXY_HOPS: "1"
+      # 1.50+: a sign-in has a hard end however busy it is - 90 days in the
+      # browser, 180 in the iOS app and for an MCP OAuth connection (the idle
+      # windows of 30/60 days still slide). Upstream's defaults, so the
+      # SESSION_IDLE_TIMEOUT_DAYS / SESSION_MAX_LIFETIME_DAYS /
+      # REFRESH_TOKEN_MAX_LIFETIME_DAYS knobs stay unset; re-login is one
+      # Authelia round trip. Static MCP tokens (the Homepage tile's) keep
+      # their own expiry and are not affected.
 
       # --- SSO via Authelia (client 'healthlog' in its configuration.yml).
       # Redirect URI: https://health.${DOMAIN_NAME}/api/auth/oidc/callback.
@@ -98,8 +105,16 @@ services:
       OIDC_SCOPES: "openid email profile"
       OIDC_BUTTON_LABEL: "Sign in with Authelia"
       # Every login goes through Authelia and its 2FA; password and passkey
-      # login are refused server-side, so no HealthLog-side 2FA is needed. The
-      # one-time link of an existing account may still use its password.
+      # login are refused server-side. The one-time link of an existing
+      # account may still use its password.
+      # 1.50+: ADMIN accounts must also hold a HealthLog second factor (policy
+      # in Admin -> General settings, on by default, 14-day grace, then the
+      # browser reaches only the enrolment page and new app sign-ins are
+      # refused). michal's account has HealthLog TOTP, so it is met; SSO
+      # logins then also ask for that TOTP. A HealthLog passkey meets the
+      # policy too WITHOUT adding a prompt to SSO logins (the OIDC callback
+      # challenges only TOTP/security keys); it can be registered under
+      # OIDC_ONLY with an SSO re-sign-in as proof.
       # Break-glass if Authelia is down: set "false", redeploy, then
       # `docker exec healthlog node scripts/reset-password.mjs <user>` for
       # SSO-provisioned accounts (they have no password).
