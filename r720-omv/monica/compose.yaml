@@ -103,6 +103,18 @@ services:
       # scheduler's onOneServer mutex. File cache lives in the shared storage
       # volume, so web + cron stay consistent.
       CACHE_DRIVER: "file"
+      # The image ships APP_ENV=local. In production, monica:update (run by
+      # the entrypoint at every start) caches routes and views instead of
+      # clearing them; route:cache tested OK on 4.1.2.
+      APP_ENV: "production"
+      # The image's placeholder is SMTP to mailtrap.io with no sender, so every
+      # reminder mail failed and stayed in reminder_outbox. Reminders reach
+      # Signal through Cronicle instead; "log" writes mails to the Laravel log.
+      # "Forgot password" therefore sends nothing.
+      MAIL_MAILER: "log"
+      # Nightly call to Monica's version server (sends the instance id and
+      # contact count); WUD tracks releases.
+      CHECK_VERSION: "false"
     depends_on:
       monica-mariadb:
         condition: service_healthy
@@ -146,7 +158,11 @@ services:
     image: *monica-version
     container_name: monica-cron
     hostname: monica-cron
-    command: ["cron.sh"]
+    # The image's cron.sh runs `busybox crond -l 0`, the most verbose level:
+    # ~9 lines a minute about waking up and starting the job (16k lines a day
+    # into Loki). Level 8 is busybox's normal one: crond itself stays quiet,
+    # the job and its errors still reach the log (tested 2026-12-08).
+    command: ["busybox", "crond", "-f", "-l", "8", "-L", "/proc/1/fd/1"]
     ipc: private
     restart: unless-stopped
     cap_add:
@@ -177,6 +193,10 @@ services:
       APP_URL: "https://monica.${DOMAIN_NAME}"
       APP_TRUSTED_PROXIES: "*"
       CACHE_DRIVER: "file"
+      # Keep these three in step with the monica service above.
+      APP_ENV: "production"
+      MAIL_MAILER: "log"
+      CHECK_VERSION: "false"
     depends_on:
       monica-mariadb:
         condition: service_healthy
