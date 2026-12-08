@@ -207,7 +207,27 @@ services:
       traefik.http.routers.fireflyiii-import-paulina.tls.certresolver: letsencrypt
       traefik.http.routers.fireflyiii-import-paulina.tls.domains[0].main: "${DOMAIN_NAME}"
       traefik.http.routers.fireflyiii-import-paulina.tls.domains[0].sans: "*.${DOMAIN_NAME}"
-      traefik.http.routers.fireflyiii-import-paulina.middlewares: "secHeaders@file,authelia-auth@docker,lan-only@file"
+      # secHeaders' baseline CSP plus form-action ob.gocardless.com: the
+      # bank-select form POSTs, gets a 302 to /gocardless-connect, then a 302
+      # to the GoCardless bank-login page. Chrome applies form-action to the
+      # whole redirect chain, so with 'self' alone re-linking a bank is
+      # blocked. Listed before secHeaders@file (first middleware wins on
+      # response headers). Keep the baseline in sync with traefik_dynamic.yml.
+      traefik.http.middlewares.fireflyiii-import-paulina-csp.headers.customresponseheaders.Content-Security-Policy: >-
+        default-src 'self' blob: data:;
+        script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:;
+        style-src 'self' 'unsafe-inline' blob: data:;
+        img-src 'self' blob: data: https:;
+        font-src 'self' blob: data:;
+        object-src 'none';
+        frame-ancestors 'self';
+        connect-src 'self' https: wss: blob:;
+        form-action 'self' https://ob.gocardless.com;
+        media-src 'self' blob: data:;
+        worker-src 'self' blob: data:;
+        child-src 'self' blob: data:;
+        frame-src 'self' blob: data:
+      traefik.http.routers.fireflyiii-import-paulina.middlewares: "fireflyiii-import-paulina-csp,secHeaders@file,authelia-auth@docker,lan-only@file"
       traefik.http.routers.fireflyiii-import-paulina.service: fireflyiii-import-paulina
       traefik.http.services.fireflyiii-import-paulina.loadbalancer.server.port: "8080"
       wud.watch: "true"
@@ -289,7 +309,27 @@ services:
       traefik.http.routers.fireflyiii-import-michal.tls.certresolver: letsencrypt
       traefik.http.routers.fireflyiii-import-michal.tls.domains[0].main: "${DOMAIN_NAME}"
       traefik.http.routers.fireflyiii-import-michal.tls.domains[0].sans: "*.${DOMAIN_NAME}"
-      traefik.http.routers.fireflyiii-import-michal.middlewares: "secHeaders@file,authelia-auth@docker,lan-only@file"
+      # secHeaders' baseline CSP plus form-action ob.gocardless.com: the
+      # bank-select form POSTs, gets a 302 to /gocardless-connect, then a 302
+      # to the GoCardless bank-login page. Chrome applies form-action to the
+      # whole redirect chain, so with 'self' alone re-linking a bank is
+      # blocked. Listed before secHeaders@file (first middleware wins on
+      # response headers). Keep the baseline in sync with traefik_dynamic.yml.
+      traefik.http.middlewares.fireflyiii-import-michal-csp.headers.customresponseheaders.Content-Security-Policy: >-
+        default-src 'self' blob: data:;
+        script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:;
+        style-src 'self' 'unsafe-inline' blob: data:;
+        img-src 'self' blob: data: https:;
+        font-src 'self' blob: data:;
+        object-src 'none';
+        frame-ancestors 'self';
+        connect-src 'self' https: wss: blob:;
+        form-action 'self' https://ob.gocardless.com;
+        media-src 'self' blob: data:;
+        worker-src 'self' blob: data:;
+        child-src 'self' blob: data:;
+        frame-src 'self' blob: data:
+      traefik.http.routers.fireflyiii-import-michal.middlewares: "fireflyiii-import-michal-csp,secHeaders@file,authelia-auth@docker,lan-only@file"
       traefik.http.routers.fireflyiii-import-michal.service: fireflyiii-import-michal
       traefik.http.services.fireflyiii-import-michal.loadbalancer.server.port: "8080"
       wud.watch: "true"
