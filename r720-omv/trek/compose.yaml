@@ -64,12 +64,20 @@ services:
       ALLOW_INTERNAL_NETWORK: "true"
       # --- Authelia SSO (OIDC) — 'trek' client registered in Authelia's
       # configuration.yml; redirect URI <APP_URL>/api/auth/oidc/callback. Scopes
-      # openid/email/profile. Password login stays enabled alongside SSO (set
-      # OIDC_ONLY: "true" to disable password login/registration).
+      # openid/email/profile. OIDC_ONLY: password login and registration are
+      # off, so the public address can only be entered through Authelia (2FA).
       OIDC_ISSUER: "https://id.${DOMAIN_NAME}"
       OIDC_CLIENT_ID: "trek"
       OIDC_CLIENT_SECRET: "${TREK_OIDC_CLIENT_SECRET}"
       OIDC_DISPLAY_NAME: "Authelia"
+      OIDC_ONLY: "true"
+      # --- Outgoing mail: Workspace SMTP relay, which accepts the home IP
+      # without a login (as Authelia and Dawarich use it). Env wins over the
+      # admin panel. The e-mail channel itself is switched on in Admin →
+      # Notifications (app_settings notification_channels).
+      SMTP_HOST: "smtp-relay.gmail.com"
+      SMTP_PORT: "587"
+      SMTP_FROM: "TREK <trek@${MAIL_DOMAIN}>"
       # --- Booking mails. No mailbox: the Paperless Gmail add-on (Apps Script,
       # kept outside this repo) POSTs a mail's raw bytes to /api/mail-ingest/inbound,
       # HMAC-signed with this secret (openssl rand -hex 32; the add-on's
