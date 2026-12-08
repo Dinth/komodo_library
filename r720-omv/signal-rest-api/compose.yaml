@@ -1,14 +1,13 @@
 x-versions:
-  # NOT a release: upstream's CI build of master at caa19af6d (2026-10-10),
-  # i.e. 0.101 plus the json-rpc fixes it lacks - #892 (every received message
-  # printed to the container log, so to Loki) and #893 (startup race leaving
-  # the API unable to send until restarted) - and signal-cli 0.14.9. Without
-  # the later json-rpc receive-mode rework (#897). Move to the first release
-  # tag after 0.101 (0.102+) once it ships: WUD cannot compare a -ci tag, so
-  # it will not announce it (wud.watch is off below for that reason).
+  # 0.102 (2026-11-21) carries the json-rpc fixes the earlier -ci pin was for:
+  # #892 (received messages printed to the container log, so to Loki) and #893
+  # (jsonrpc2.yml written non-atomically, a startup race that broke sends).
+  # It also closes a path traversal through base64_attachments that could
+  # overwrite the mounted signal-cli registration. Keep the zeroclaw-signal-cli
+  # anchor in the openwebui stack on the same tag.
   # 0.101 changed the image: s6-overlay as user 1000 instead of a root
   # entrypoint, so SIGNAL_CLI_UID/GID are gone - see user/tmpfs below.
-  signal-rest-api: &signal-rest-api-version "bbernhard/signal-cli-rest-api:1791633879-ci"
+  signal-rest-api: &signal-rest-api-version "bbernhard/signal-cli-rest-api:0.102"
   apprise: &apprise-version "caronc/apprise:2.4.0"
 
 x-logging: &default-logging
@@ -42,6 +41,11 @@ services:
     mem_limit: 768M
     environment:
       MODE: "json-rpc" #supported modes: json-rpc, native, normal
+      # Fetch incoming messages only while a /v1/receive websocket is attached
+      # (frigate's signal-feedback, which reads reactions to alerts). In the
+      # default on-start mode anything arriving while it restarts is dropped;
+      # in manual mode it waits on Signal's servers until it reconnects.
+      JSON_RPC_RECEIVE_MODE: "manual"
       #AUTO_RECEIVE_SCHEDULE: "0 22 * * *" #enable this parameter on demand
     volumes:
       - "/opt/docker/signal-cli-api/signal-cli-api_data:/home/.local/share/signal-cli"
@@ -62,9 +66,7 @@ services:
       traefik.http.routers.signal-rest-api.middlewares: "trusted-allowlist@docker"
       traefik.http.routers.signal-rest-api.service: "signal-rest-api"
       traefik.http.services.signal-rest-api.loadbalancer.server.port: "8080"
-      # Off while pinned to a -ci build (see x-versions); back to "true" with
-      # the next release tag.
-      wud.watch: "false"
+      wud.watch: "true"
       wud.tag.include: '^\d+\.\d+$$'
       wud.display.name: "Signal Rest API"
       wud.display.icon: "sh:signal"

@@ -51,9 +51,10 @@ x-versions:
   # additional_contexts AND this image tag together, and check the patches
   # still apply.
   zeroclaw: &zeroclaw-version "zeroclaw:0.8.7-signal-p4-debian"
-  # Same image as the signal-rest-api stack (an upstream -ci build, see the
-  # note there); keep the two in step.
-  zeroclaw-signal-cli: &zeroclaw-signal-cli-version "bbernhard/signal-cli-rest-api:1791633879-ci"
+  # Same image as the signal-rest-api stack; keep the two in step. Only its
+  # signal-cli binary is used (entrypoint overridden), so the REST API's
+  # settings such as JSON_RPC_RECEIVE_MODE do not apply here.
+  zeroclaw-signal-cli: &zeroclaw-signal-cli-version "bbernhard/signal-cli-rest-api:0.102"
   zeroclaw-selector: &zeroclaw-selector-version "nginxinc/nginx-unprivileged:1.31.7-alpine"
 
 # Shared definition for the per-user ZeroClaw instances (zeroclaw-michal,
