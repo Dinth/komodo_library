@@ -1,5 +1,5 @@
 x-versions:
-  karakeep: &karakeep-version "ghcr.io/karakeep-app/karakeep:0.35.0"
+  karakeep: &karakeep-version "ghcr.io/karakeep-app/karakeep:0.36.0"
   meilisearch: &meilisearch-version "getmeili/meilisearch:v1.59.0"
   # karakeep-chrome follows upstream's :release tag (what their own compose
   # uses) and the Komodo stack has auto_update on (stacks.toml), skipping
