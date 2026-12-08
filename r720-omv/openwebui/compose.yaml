@@ -242,6 +242,14 @@ services:
       # reply (measured 610% -> 100% CPU, same tok/s). A per-model
       # `PARAMETER num_thread N` still overrides this.
       LLAMA_ARG_THREADS: "1"
+      # The linux cuda_v13 runner ships only PTX for Turing (CMakePresets
+      # llama_cuda_v13_linux = "75-virtual;..."), so the driver JIT-compiles
+      # every kernel on first use. Its cache (/root/.nv) used to live in the
+      # container, so every recreate made the first load take 150-320 s
+      # (Loki, 2026-12-03..07; HA's e4b preload 5m20s on 2026-12-07) and
+      # HealthLog queued behind it. Persisted below; 4 GiB is the driver's
+      # maximum (the default can evict). A version bump still compiles once.
+      CUDA_CACHE_MAXSIZE: "4294967296"
       GIN_MODE: "release"
       TZ: "${TZ}"
     hostname: ollama
@@ -342,6 +350,8 @@ services:
     restart: unless-stopped
     volumes:
       - /opt/docker/openwebui/ollama_data:/root/.ollama
+      # CUDA JIT cache (ComputeCache), see CUDA_CACHE_MAXSIZE above.
+      - /opt/docker/openwebui/ollama_nv:/root/.nv
   ollama-metrics:
     cap_add:
       - AUDIT_WRITE
