@@ -153,12 +153,12 @@ services:
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
-      # 180 days for slow trends (pool fill, NVMe wear); size cap as a guard.
-      # prometheus_storage is the ZFS dataset Data/prometheus mounted on that
-      # path (2026-12-08), so the TSDB is on the Data pool, not the worn root
-      # NVMe, and stays outside /Data (Backblaze) and Backrest (excluded).
-      - '--storage.tsdb.retention.time=180d'
-      - '--storage.tsdb.retention.size=80GB'
+      # 90 days for slow trends (pool fill, NVMe wear), on the root NVMe; the
+      # size cap keeps it from eating the root's free space. (Briefly on a Data
+      # pool dataset on 2026-12-08: Prometheus is ~4 GB/day of the NVMe's
+      # ~540 GB/day writes, so moving it did nothing for wear.)
+      - '--storage.tsdb.retention.time=90d'
+      - '--storage.tsdb.retention.size=30GB'
       - '--web.console.libraries=/usr/share/prometheus/console_libraries'
       - '--web.console.templates=/usr/share/prometheus/consoles'
       # No --web.enable-lifecycle: 9090 is published LAN-wide and the endpoint
