@@ -1229,8 +1229,9 @@ DOMAIN_NAME=[[DOMAIN_NAME]]
 name = "netbootxyz"
 description = """
 PXE network boot server (netboot.xyz menus).
-Config UI: http://10.10.1.13:3010
-TFTP: 10.10.1.13:69/udp / assets HTTP: 10.10.1.13:85"""
+Config UI: https://netboot.<domain> (Authelia, LAN only)
+TFTP: 10.10.1.13:69/udp / assets HTTP: 10.10.1.13:85
+Local images (no internet): main menu -> Custom URL Menu"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
@@ -1240,7 +1241,7 @@ run_directory = "r720-omv/netbootxyz"
 environment = """
 TZ=[[TZ]]
 DOCKER_PUID=[[DOCKER_PUID]]
-DOCKER_PGID=[[DOCKER_PGID]]
+DOCKER_PGID=[[DOCKER_PGID]]DOMAIN_NAME=[[DOMAIN_NAME]]
 """
 
 ##

@@ -38,8 +38,10 @@ services:
       timeout: 10s
       retries: 3
       start_period: 30s
+    # The web page that edits the boot menus (3010) is no longer published: it
+    # had no login. It is at netboot.${DOMAIN_NAME} behind Authelia, LAN only
+    # (2026-12-08). Booting only needs TFTP and the asset server.
     ports:
-      - 3010:3010/tcp   # Web configuration interface
       - 69:69/udp       # TFTP server (PXE boot)
       - 85:85/tcp       # HTTP server for assets
     volumes:
@@ -48,6 +50,7 @@ services:
       - /etc/localtime:/etc/localtime:ro
     networks:
       - netbootxyz
+      - traefik
     logging: *default-logging
     labels:
       autoheal: "true"
@@ -57,6 +60,16 @@ services:
       # semver prerelease id. WUD otherwise compares "nbxyz18" vs "nbxyz9" as
       # strings, where '1' < '9' makes nbxyz9 look newer than nbxyz18.
       wud.tag.transform: '^(\d+\.\d+\.\d+)-nbxyz(\d+)$$ => $$1-$$2'
+      traefik.enable: "true"
+      traefik.docker.network: "traefik"
+      traefik.http.routers.netbootxyz.rule: "Host(`netboot.${DOMAIN_NAME}`)"
+      traefik.http.routers.netbootxyz.entrypoints: "websecure"
+      traefik.http.routers.netbootxyz.tls: "true"
+      traefik.http.routers.netbootxyz.tls.certresolver: "letsencrypt"
+      traefik.http.routers.netbootxyz.tls.domains[0].main: "${DOMAIN_NAME}"
+      traefik.http.routers.netbootxyz.tls.domains[0].sans: "*.${DOMAIN_NAME}"
+      traefik.http.routers.netbootxyz.middlewares: "secHeaders@file,authelia-auth@docker,lan-only@file"
+      traefik.http.services.netbootxyz.loadbalancer.server.port: "3010"
       wud.display.name: 'netboot.xyz'
       wud.display.icon: 'mdi:server-network'
       # Tags are 0.7.6-nbxyzN (no clean semver releases), so $${major}.$${minor}.$${patch}
@@ -69,3 +82,6 @@ networks:
     name: netbootxyz
     driver: bridge
     external: false
+  traefik:
+    name: traefik
+    external: true
