@@ -1079,10 +1079,10 @@ MCP_GATEWAY_AUTH_TOKEN=[[MCP_GATEWAY_AUTH_TOKEN]]
 [[stack]]
 name = "mediarr"
 description = """
-*arr media automation: Sonarr, Radarr, Lidarr, Prowlarr, Bazarr (+ Whisper subtitles), qBittorrent/Prowlarr/Flaresolverr behind Gluetun VPN, Iplayarr, Cleanuparr, Seerr, SuggestArr, Sonobarr.
+*arr media automation: Sonarr, Radarr, Lidarr (+ slskd/Soularr), Prowlarr, Bazarr (+ Whisper subtitles), qBittorrent/Prowlarr/Flaresolverr behind Gluetun VPN, Iplayarr, Cleanuparr, Seerr, SuggestArr, Sonobarr.
 All at http://10.10.1.13:<port>
 Sonarr 8989 / Radarr 7878 / Lidarr 8686 / Prowlarr 9696 / Bazarr 6767
-qBittorrent 8008 / Iplayarr 4404 / Cleanuparr 11011
+qBittorrent 8008 / Iplayarr 4404 / Cleanuparr 11011 / slskd 5030 (Soulseek, behind Gluetun; Soularr feeds it Lidarr's missing albums)
 Except, via Traefik only: Seerr https://seerr.${DOMAIN_NAME} / SuggestArr https://suggestarr.${DOMAIN_NAME} (Authelia) / Sonobarr https://sonobarr.${DOMAIN_NAME} (Authelia)"""
 tags = ["needs-improvement", "stacks"]
 [stack.config]
@@ -1117,6 +1117,10 @@ SONOBARR_ADMIN_PASSWORD=[[SONOBARR_ADMIN_PASSWORD]]
 SONOBARR_OIDC_CLIENT_SECRET=[[SONOBARR_OIDC_CLIENT_SECRET]]
 LASTFM_API_KEY=[[LASTFM_API_KEY]]
 LASTFM_API_SECRET=[[LASTFM_API_SECRET]]
+SLSK_USERNAME=[[SLSK_USERNAME]]
+SLSK_PASSWORD=[[SLSK_PASSWORD]]
+SLSKD_WEB_PASSWORD=[[SLSKD_WEB_PASSWORD]]
+SLSKD_API_KEY=[[SLSKD_API_KEY]]
 """
 
 ##

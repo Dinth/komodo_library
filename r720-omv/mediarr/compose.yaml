@@ -13,6 +13,8 @@ x-versions:
   # against the new image (patched copy is bind-mounted over upstream's).
   whisper: &whisper-version "onerahmet/openai-whisper-asr-webservice:v2.0.1-gpu"
   lidarr: &lidarr-version "lscr.io/linuxserver/lidarr:3.1.6"
+  slskd: &slskd-version "slskd/slskd:0.26.2"
+  soularr: &soularr-version "mrusse08/soularr:v1.2.3"
   iplayarr: &iplayarr-version "nikorag/iplayarr:v1.0.7"
   cleanuparr: &cleanuparr-version "ghcr.io/cleanuparr/cleanuparr:2.11.3"
   radarr: &radarr-version "lscr.io/linuxserver/radarr:7.0.3"
@@ -34,6 +36,7 @@ services:
       - 9696:9696/tcp # Prowlarr
       - 8191:8191/tcp # Flaresolverr
       - 8008:8008/tcp # Qbittorrent
+      - 5030:5030/tcp # slskd web UI
     environment:
       TZ: "${TZ}"
       VPN_SERVICE_PROVIDER: "airvpn"
@@ -708,6 +711,119 @@ services:
       - /Data/Music:/music
       - /opt/docker/mediarr/lidarr_config:/config
       - /Data/Unsorted:/downloads
+  #############################################################################
+  # slskd (Networked via Gluetun)
+  # Soulseek client. Soularr below feeds it Lidarr's missing albums. Peers see
+  # the VPN address. No incoming port: AirVPN forwards only 55062 (qBittorrent),
+  # so peers that are themselves firewalled can't be reached. Forwarding a
+  # second AirVPN port, adding it to FIREWALL_VPN_INPUT_PORTS and setting
+  # SLSKD_SLSK_LISTEN_PORT to it would fix that.
+  # Web UI: http://10.10.1.13:5030 (published on gluetun).
+  #############################################################################
+  slskd:
+    image: *slskd-version
+    container_name: slskd
+    restart: unless-stopped
+    ipc: private
+    network_mode: service:gluetun
+    depends_on:
+      gluetun:
+        condition: service_healthy
+    # `user:` mode: the entrypoint skips usermod/chown and execs the app.
+    user: "${MEDIA_PUID}:${MEDIA_PGID}"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1G
+    environment:
+      TZ: "${TZ}"
+      SLSKD_HTTP_PORT: "5030"
+      SLSKD_NO_HTTPS: "true"
+      SLSKD_REMOTE_CONFIGURATION: "false"
+      SLSKD_NO_VERSION_CHECK: "true"
+      SLSKD_USERNAME: "admin"
+      SLSKD_PASSWORD: "${SLSKD_WEB_PASSWORD}"
+      # Primary API key, used by Soularr.
+      SLSKD_API_KEY: "${SLSKD_API_KEY}"
+      SLSKD_SLSK_USERNAME: "${SLSK_USERNAME}"
+      SLSKD_SLSK_PASSWORD: "${SLSK_PASSWORD}"
+      SLSKD_DOWNLOADS_DIR: "/downloads/complete"
+      SLSKD_INCOMPLETE_DIR: "/downloads/incomplete"
+      # Soulseek expects a share back; the music library, read-only.
+      SLSKD_SHARED_DIR: "/music"
+      SLSKD_UPLOAD_SLOTS: "5"
+      # KiB/s, all uploads together.
+      SLSKD_UPLOAD_SPEED_LIMIT: "2048"
+    volumes:
+      - /opt/docker/mediarr/slskd_app:/app
+      - /Data/Unsorted/slskd:/downloads
+      - /Data/Music:/music:ro
+    # The image's own check waits 60 minutes before it counts.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:5030/health"]
+      interval: 60s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    labels:
+      autoheal: "true"
+      wud.watch: "true"
+      wud.tag.include: '^\d+\.\d+\.\d+$$'
+      wud.link.changelog: 'https://github.com/slskd/slskd/releases/tag/$${major}.$${minor}.$${patch}'
+      wud.display.name: "slskd"
+      wud.display.icon: "sh-slskd"
+  #############################################################################
+  # Soularr
+  # Every 10 minutes: searches slskd for up to 10 of Lidarr's missing albums,
+  # downloads the best match and asks Lidarr to import it. Settings are in
+  # soularr/config.ini (keys come from the environment). The same files are
+  # /downloads/slskd/complete to Lidarr and /downloads here.
+  #############################################################################
+  soularr:
+    image: *soularr-version
+    container_name: soularr
+    hostname: soularr
+    restart: unless-stopped
+    ipc: private
+    user: "${MEDIA_PUID}:${MEDIA_PGID}"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512M
+    depends_on:
+      - slskd
+      - lidarr
+    environment:
+      TZ: "${TZ}"
+      SCRIPT_INTERVAL: "600"
+      # The web UI has no login; it stays off.
+      WEBUI_ENABLED: "false"
+      LIDARR_APIKEY: "${LIDARR_APIKEY}"
+      SLSKD_API_KEY: "${SLSKD_API_KEY}"
+    volumes:
+      - /opt/docker/mediarr/soularr_data:/data
+      - ./soularr/config.ini:/data/config.ini:ro
+      - /Data/Unsorted/slskd/complete:/downloads
+    networks:
+      - mediarr
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    labels:
+      wud.watch: "true"
+      wud.tag.include: '^v\d+\.\d+\.\d+$$'
+      wud.link.changelog: 'https://github.com/mrusse/soularr/releases/tag/v$${major}.$${minor}.$${patch}'
+      wud.display.name: "Soularr"
+      wud.display.icon: "sh-soularr"
   #############################################################################
   # Iplayarr
   # BBC Iplayer downloader
