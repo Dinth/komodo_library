@@ -84,6 +84,23 @@ services:
         condition: service_healthy
       harborguard-socket-proxy:
         condition: service_healthy
+    # Each scan unpacks the whole image under /tmp (syft/grype "stereoscope-*",
+    # up to ~9 GB) and never removes it: one weekly run wrote ~550 GB to the
+    # worn root NVMe and left 118 GB behind. /tmp and /workspace (scanner DBs +
+    # raw reports, previously lost on every recreate) live on ZFS dataset
+    # Data/harborguard, mounted outside /Data so Backblaze does not upload it.
+    # The wrapper deletes scan folders older than 6 h, hourly, in-container.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        (while :; do find /tmp -maxdepth 1 -name 'stereoscope-*' -mmin +360 -exec rm -rf {} + 2>/dev/null; sleep 3600; done) &
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command: ["/start.sh"]
+    volumes:
+      - /srv/harborguard/tmp:/tmp
+      - /srv/harborguard/workspace:/workspace
     ports:
       - "3005:3005"
     networks:
