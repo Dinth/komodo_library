@@ -177,14 +177,16 @@ services:
       # banner; WUD already tracks Scanopy releases.
       SCANOPY_DISABLE_UPDATE_CHECK: "true"
       SCANOPY_SNAPSHOT_RETENTION_DAYS_OVERRIDE: ${SCANOPY_SNAPSHOT_RETENTION_DAYS:-90}
-      SCANOPY_PUBLIC_URL: ${SCANOPY_PUBLIC_URL:-http://10.10.1.13:${SCANOPY_SERVER_PORT:-60072}}
+      # The web UI goes through Traefik (TLS, LAN only); the published port
+      # stays for the daemon and the Cronicle jobs.
+      SCANOPY_PUBLIC_URL: ${SCANOPY_PUBLIC_URL:-https://scanopy.${DOMAIN_NAME}}
       SCANOPY_INTEGRATED_DAEMON_URL: http://169.254.0.1:${SCANOPY_DAEMON_PORT:-60073}
     volumes:
       - /opt/docker/scanopy/scanopy_data:/data
       - /etc/localtime:/etc/localtime:ro
     depends_on:
       scanopy-postgres: { condition: service_healthy }
-    networks: [scanopy]
+    networks: [scanopy, traefik]
     logging: *default-logging
     healthcheck:
       start_period: 5m
@@ -196,6 +198,16 @@ services:
       wud.link.changelog: "https://github.com/scanopy/scanopy/releases/tag/v$${major}.$${minor}.$${patch}"
       wud.display.name: "Scanopy Server"
       wud.display.icon: "sh:scanopy"
+      traefik.enable: "true"
+      traefik.docker.network: "traefik"
+      traefik.http.routers.scanopy.rule: "Host(`scanopy.${DOMAIN_NAME}`)"
+      traefik.http.routers.scanopy.entrypoints: "websecure"
+      traefik.http.routers.scanopy.tls: "true"
+      traefik.http.routers.scanopy.tls.certresolver: "letsencrypt"
+      traefik.http.routers.scanopy.tls.domains[0].main: "${DOMAIN_NAME}"
+      traefik.http.routers.scanopy.tls.domains[0].sans: "*.${DOMAIN_NAME}"
+      traefik.http.routers.scanopy.middlewares: "secHeaders@file,lan-only@file"
+      traefik.http.services.scanopy.loadbalancer.server.port: "60072"
 
 networks:
   scanopy-docker:
@@ -209,4 +221,6 @@ networks:
     name: scanopy
     driver: bridge
   adminer:
+    external: true
+  traefik:
     external: true
