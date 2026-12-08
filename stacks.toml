@@ -1602,6 +1602,7 @@ git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/secops"
 environment = """
+DOMAIN_NAME=[[DOMAIN_NAME]]
 DOCKER_PUID=[[DOCKER_PUID]]
 DOCKER_PGID=[[DOCKER_PGID]]
 FIREFLYIII_MICHAL_ACCESS_TOKEN=[[FIREFLYIII_MICHAL_ACCESS_TOKEN]]
