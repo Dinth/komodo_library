@@ -1337,7 +1337,7 @@ OPENTTD_RCON_PASSWORD=[[OPENTTD_RCON_PASSWORD]]
 [[stack]]
 name = "openwebui"
 description = """
-Local AI: Open WebUI chat + Ollama (T4 GPU) + ComfyUI image gen + Pipelines + Crawl4AI + ZeroClaw Signal assistants.
+Local AI: Open WebUI chat + Ollama (T4 GPU) + ComfyUI image gen + Crawl4AI + ZeroClaw Signal assistants.
 Open WebUI: https://ai.${DOMAIN_NAME}
 Open WebUI LAN: http://10.10.1.13:3311
 Ollama API: http://10.10.1.13:11434 (via metrics proxy; direct :11435)
@@ -1350,7 +1350,6 @@ repo = "Dinth/komodo_library"
 run_directory = "r720-omv/openwebui"
 environment = """
 OPENWEBUI_SECRET_KEY=[[OPENWEBUI_SECRET_KEY]]
-OPENWEBUI_PIPELINES_PASS=[[OPENWEBUI_PIPELINES_PASS]]
 DOCKER_PUID=[[DOCKER_PUID]]
 DOCKER_PGID=[[DOCKER_PGID]]
 DOMAIN_NAME=[[DOMAIN_NAME]]

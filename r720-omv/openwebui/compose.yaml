@@ -25,8 +25,6 @@ x-versions:
   comfyui: &comfyui-version "ghcr.io/ai-dock/comfyui:v2-cuda-12.1.1-base-22.04-v0.2.7"
   comfyui-idle: &comfyui-idle-version "curlimages/curl:8.23.0"
   crawl4ai: &crawl4ai-version "unclecode/crawl4ai:0.9.6"
-  # Upstream publishes no releases/version tags — :main is the only stream.
-  openwebui-pipelines: &openwebui-pipelines-version "ghcr.io/open-webui/pipelines:main@sha256:b48e9bc338ce2be0acfbeff01810db72408a12f07739f9e3879c1f2b00952d6e"
   # Prebuilt Debian image (bash/git/curl + the web dashboard bundle). The
   # default distroless image has NO shell and breaks the agent's shell tool;
   # the prebuilt ghcr images also lack the channel-signal Cargo feature. So this
@@ -567,82 +565,6 @@ services:
       wud.link.changelog: 'https://github.com/curl/curl/releases/tag/curl-$${major}_$${minor}_$${patch}'
       wud.display.icon: "sh:curl"
       wud.tag.include: '^\d+\.\d+\.\d+$$'
-  openwebui-pipelines:
-    cap_add:
-      - AUDIT_WRITE
-      - CHOWN
-      - DAC_OVERRIDE
-      - FOWNER
-      - FSETID
-      - KILL
-      - MKNOD
-      - NET_BIND_SERVICE
-      - NET_RAW
-      - SETFCAP
-      - SETGID
-      - SETPCAP
-      - SETUID
-      - SYS_CHROOT
-    cap_drop:
-      - ALL
-    container_name: openwebui-pipelines
-    environment:
-      PIPELINES_PORT: "9099"
-      OLLAMA_BASE_URL: "http://ollama:11434"
-      DATABASE_URL: "sqlite:///app/pipelines/pipelines.db"
-      PIPELINES_API_KEY: "${OPENWEBUI_PIPELINES_PASS}"
-      PIPELINES_URLS: "https://raw.githubusercontent.com/open-webui/pipelines/main/examples/pipelines/providers/google_manifold_pipeline.py"
-      # Pipelines pip-install their requirements at start. As DOCKER_PUID with
-      # HOME=/ pip falls back to a user install in /.local, gets "Permission
-      # denied" and the Gemini pipeline lands in failed/. A HOME inside the
-      # persistent bind mount (owned by DOCKER_PUID) makes the install work and
-      # survive recreation. The loader only reads top-level *.py, so the extra
-      # directory is ignored.
-      HOME: "/app/pipelines/.home"
-      TZ: "${TZ}"
-    hostname: openwebui-pipelines
-    image: *openwebui-pipelines-version
-    ipc: private
-    security_opt:
-      - no-new-privileges:true
-    restart: unless-stopped
-    tmpfs:
-      - /tmp
-    deploy:
-      resources:
-        limits:
-          cpus: '1.0'
-          memory: '2G'
-    depends_on:
-      ollama:
-        condition: service_healthy
-    healthcheck:
-      # /models needs the pipelines API key (403 without it); / is open and
-      # returns {"status":true}.
-      test: ["CMD", "curl", "-f", "http://localhost:9099/"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-    networks:
-      - openwebui
-    labels:
-      autoheal: "true"
-      wud.watch: "true"
-      wud.watch.digest: "true"
-      wud.display.name: "OpenWebUI Pipelines"
-      # Digest-watched :main, no version to template: link the commit log.
-      wud.link.changelog: 'https://github.com/open-webui/pipelines/commits/main'
-      wud.display.icon: "sh:open-webui"
-      wud.tag.include: '^main$$'
-    user: "${DOCKER_PUID}:${DOCKER_PGID}"
-    volumes:
-      - /opt/docker/openwebui/openwebui-pipelines_data:/app/pipelines
   openwebui:
     cap_add:
       - AUDIT_WRITE
@@ -665,7 +587,6 @@ services:
     environment:
       PORT: "8080"
       OLLAMA_BASE_URL: "http://ollama:11434"
-      PIPELINES_URL: "http://openwebui-pipelines:9099"
       ENABLE_SIGNUP: "false"
       WEBUI_AUTH: "true"
       WEBUI_SECRET_KEY: "${OPENWEBUI_SECRET_KEY}"
