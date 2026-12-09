@@ -81,6 +81,10 @@ LISTEN_PORT = int(os.environ.get("LISTEN_PORT", "8080"))
 # How far back an event may have started and still match an alert. HA can wait
 # up to 45 s in its family guard before notifying, so this must exceed that.
 EVENT_LOOKBACK = int(os.environ.get("EVENT_LOOKBACK", "300"))
+# Lookups per alert, LOOKUP_WAIT seconds apart, before sending without a match. Keep the
+# total well under HA's 10 s rest_command timeout, or HA sends its own copy.
+LOOKUP_TRIES = int(os.environ.get("LOOKUP_TRIES", "3"))
+LOOKUP_WAIT = float(os.environ.get("LOOKUP_WAIT", "2"))
 RETRY_INTERVAL = int(os.environ.get("RETRY_INTERVAL", "60"))
 RETRY_FOR = int(os.environ.get("RETRY_FOR", "3600"))
 # Mappings older than this are pruned; reacting to an older alert is a no-op.
@@ -510,7 +514,17 @@ class Handler(BaseHTTPRequestHandler):
         message = req.get("message") or f"Person detected on {camera}"
         recipient = req.get("recipient") or SIGNAL_RECIPIENT
 
-        event = find_event(camera, zone, labels)
+        # HA can fire within a second of the object entering the zone, before
+        # Frigate has written the zone (and snapshot) to the event: on
+        # 2026-12-06 the matching event had started 5 s earlier and was still
+        # missed. Look again briefly before falling back to the live frame.
+        event = None
+        for attempt in range(LOOKUP_TRIES):
+            if attempt:
+                time.sleep(LOOKUP_WAIT)
+            event = find_event(camera, zone, labels)
+            if event:
+                break
         if event:
             image = fetch_image(
                 f"{FRIGATE_API}/events/{event['id']}/snapshot.jpg?bbox=1&timestamp=1&h=720")
