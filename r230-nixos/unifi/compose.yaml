@@ -152,6 +152,11 @@ services:
       # refused — the long-standing "connection refused", on omv and here.
       UNIFI_MCP_HOST: "0.0.0.0"
       UNIFI_MCP_ALLOWED_HOSTS: "10.10.1.12:*,localhost:*,127.0.0.1:*"
+      # Bearer token on every request (clients send `Authorization: Bearer ...`).
+      # Without it anyone on the LAN could reboot or reconfigure the access
+      # points through this port. Set-but-empty stops the server: the Komodo
+      # resource sync (which maps UNIFI_MCP_AUTH_TOKEN) must run before a deploy.
+      UNIFI_MCP_HTTP_AUTH_TOKEN: "${UNIFI_MCP_AUTH_TOKEN}"
     ports:
       - "5134:3000"
     depends_on:
