@@ -46,7 +46,15 @@ services:
     # uploads, zero failures. The cost of an OOM is the aborted run's wasted
     # work, not a stalled backup. Do not add bztransmit to the healthcheck for
     # this reason; bzserv.exe is the correct persistent process to probe.
-    mem_limit: 16G
+    # +2G for the /tmp RAM disk below (tmpfs pages count against the limit).
+    mem_limit: 18G
+    # Wine backs shared-memory sections with deleted files under
+    # /tmp/.wine-<uid>/ ("tmpmap-*"); bztransmit stages every upload chunk in
+    # them (~25 x 15 MB live at once), so on the overlay /tmp the kernel wrote
+    # them out to the root NVMe at ~3 MB/s, ~260 GB/day while uploading
+    # (measured 2026-12-09). They are memory by intent: keep /tmp in RAM.
+    tmpfs:
+      - /tmp:size=2g,mode=1777
     command: ['/init']
     environment:
       # crashplan (1006:users) is the host's read-only backup user: /Data's ACLs
