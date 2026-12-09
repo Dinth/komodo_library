@@ -65,8 +65,8 @@ services:
       - no-new-privileges:true
     # Trivy and Grype each load a vulnerability DB of several hundred MB (a
     # scan peaks near 3G), plus the /tmp RAM disk below, which Docker charges
-    # to this limit: 64G tmpfs + ~8G for the scanners.
-    mem_limit: 72G
+    # to this limit: 64G + 10G of tmpfs + ~8G for the scanners.
+    mem_limit: 82G
     environment:
       # One at a time: a scan of the 13 GB whisper image holds its export and
       # two unpacked copies in the /tmp RAM disk at once.
@@ -74,6 +74,15 @@ services:
       # Default list minus dive: dive measures layer efficiency, not
       # vulnerabilities, and is the slowest step on multi-GB images.
       ENABLED_SCANNERS: "trivy,grype,syft,dockle,osv"
+      # Grype checked for a new DB on every scan; a new one is built daily, and
+      # downloading + unpacking its 3.5 GB took longer than the sensor's 5-min
+      # scanner timeout, so grype was killed mid-download on every scan: 3.5 GB
+      # written to the NVMe each time, the half-download left behind, the old
+      # DB never replaced and no grype result (scans ended PARTIAL). Now the
+      # DB lives on a RAM disk (below) and the entrypoint loop refreshes it
+      # once a day; scans never update it.
+      GRYPE_DB_AUTO_UPDATE: "false"
+      GRYPE_DB_CACHE_DIR: "/workspace/cache/grype"
       # HarborGuard 0.2b stores a scheduled scan's cron string but never runs
       # it (no scheduler reads schedule/nextRunAt). The weekly scan and the
       # monthly digest are Cronicle events: harborguard_scan, harborguard_digest.
@@ -95,11 +104,14 @@ services:
     # process is running, so the RAM disk does not fill up during a run.
     tmpfs:
       - /tmp:size=64g,mode=1777
+      # Grype's vulnerability DB (3.5 GB, refreshed daily: see above).
+      - /workspace/cache/grype:size=10g,mode=0700
     entrypoint:
       - /bin/sh
       - -c
       - |
         (while :; do pgrep -x syft >/dev/null || pgrep -x grype >/dev/null || rm -rf /tmp/stereoscope-* 2>/dev/null; sleep 60; done) &
+        (sleep 60; while :; do grype db update >/dev/null 2>&1; rm -rf /workspace/cache/grype/grype-db-download*; sleep 86400; done) &
         exec docker-entrypoint.sh "$$@"
       - --
     command: ["/start.sh"]
