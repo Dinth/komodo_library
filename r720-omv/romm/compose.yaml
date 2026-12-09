@@ -2,7 +2,7 @@ x-versions:
   # Full image, not `-slim`: slim ships no local js-dos runtime (it falls back
   # to jsDelivr, which this stack's CSP does not allow as a script source) and
   # no FAKE-08 at all, so PICO-8 simply would not play.
-  romm: &romm-version "rommapp/romm:5.4.1"
+  romm: &romm-version "rommapp/romm:5.5.2"
   # Official image: linuxserver/mariadb stops at 11.8. 12.3 is the current LTS
   # (EOL June 2029); MARIADB_AUTO_UPGRADE below runs mariadb-upgrade itself.
   mariadb: &mariadb-version "mariadb:12.3.4"
@@ -84,9 +84,9 @@ services:
     deploy:
       resources:
         limits:
-          # 2 cores rather than 1: RomM 5.3.0 defaults to four API workers and
-          # four scan workers, so this database now serves four times the
-          # concurrent connections it was sized for.
+          # 2 cores rather than 1: RomM runs four scan workers (and two API
+          # workers since 5.5) where one of each did, so this database serves
+          # several times the concurrent connections it was first sized for.
           cpus: '2.0'
           memory: 3g
         reservations:
@@ -192,19 +192,16 @@ services:
     restart: unless-stopped
     user: "${MEDIA_PUID}:${MEDIA_PGID}"
     working_dir: /romm
-    cap_add:
-      - CHOWN
-      - SETGID
-      - SETUID
-      - DAC_OVERRIDE
-      - FOWNER
+    # No capabilities: the container runs as a non-root user, which holds none
+    # of them anyway. Since 5.5 s6-overlay is PID 1 (so never `init: true`
+    # here); with no-new-privileges its setuid helper is inert and s6 boots in
+    # single-uid mode, which needs >= 5.5.1.
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
-    # Raised from 4G for 5.3.0: four API workers plus four scan workers now run
-    # where one of each did, and a scan additionally content-hashes ROMs and
-    # extracts title IDs from binaries.
+    # Sized for scans, not the web workers: four scan workers content-hash ROMs
+    # and extract title IDs from binaries, and the 30-day peak was 5.4 GB.
     mem_limit: 6G
     environment:
       DB_HOST: "romm-mariadb"
@@ -248,10 +245,12 @@ services:
       HLTB_API_ENABLED: "true"
       # 5.3.0 demoscene metadata providers, all off upstream by default. Worth
       # having here specifically for the Amiga and Commodore 64 folders — CSDb
-      # is C64-only, Demozoo and Pouet also cover X68000 and PC Engine
-      # productions. Steam (STEAM_API_ENABLED) is deliberately left off: it
-      # only serves the win/linux/mac platforms, none of which exist here.
-      DEMOZOO_API_ENABLED: "true"
+      # is C64-only, Demozoo also covers NES, SNES and Mega Drive productions.
+      # Steam (STEAM_API_ENABLED) is deliberately left off: it only serves the
+      # win/linux/mac platforms, none of which exist here.
+      # Demozoo needs an API key since 5.5 (demozoo.org/account/api_keys);
+      # DEMOZOO_API_ENABLED is no longer read. Empty key = provider off.
+      DEMOZOO_API_KEY: "${ROMM_DEMOZOO_API_KEY:-}"
       POUET_API_ENABLED: "true"
       CSDB_API_ENABLED: "true"
       # 5.3.0 library-aware recommendations: a nightly index built from this
@@ -261,12 +260,12 @@ services:
       # metadata refresh above, which is the heaviest job on this instance.
       ENABLE_SCHEDULED_BUILD_RECOMMENDATIONS: "true"
       SCHEDULED_BUILD_RECOMMENDATIONS_CRON: "30 6 * * *"
-      # 5.3.0 raised both of these from 1 to 4. Pinned explicitly rather than
-      # inherited, because the jump multiplies this container's resident memory
-      # and its MariaDB connection count — this service's mem_limit and the
-      # database cpu limit were both raised to match.
+      # Pinned explicitly rather than inherited: both multiply this container's
+      # resident memory and its MariaDB connection count. Two API workers is
+      # the 5.5 default (they are async and, since 5.5, share the preloaded
+      # app's memory); raise only for several concurrent users.
       SCAN_WORKERS: "4"
-      WEB_SERVER_CONCURRENCY: "4"
+      WEB_SERVER_CONCURRENCY: "2"
       TZ: "${TZ}"
       STEAMGRIDDB_API_KEY: "${ROMM_STEAMGRIDDB_API_KEY}"
     # start_period covers long first starts: 5.4.0's migrations rewrite and
