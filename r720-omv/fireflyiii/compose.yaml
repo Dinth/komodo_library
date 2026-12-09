@@ -52,7 +52,8 @@ services:
       ENABLE_EXTERNAL_RATES: "true"
       APP_URL: "https://finance.${DOMAIN_NAME}"
       TRUSTED_PROXIES: "*"
-      SITE_OWNER: "michal@gawronskikot.com"
+      # From a Komodo variable: this repository is public.
+      SITE_OWNER: "${FIREFLYIII_SITE_OWNER}"
       # v2 is a PARTIAL overlay, not a replacement: config/view.php stacks
       # resources/views/v2 (50 files - accounts, transactions, administrations,
       # dashboard) on top of the 148-file v1 tree. Every page v2 does not
