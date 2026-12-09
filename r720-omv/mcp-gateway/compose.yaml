@@ -72,11 +72,21 @@ services:
     # rejected. --registry has no such constraint. Signature verification wants
     # every image digest-pinned, which the locally-built mitmproxy-mcp/mcpmqtt
     # images cannot satisfy.
+    #
+    # streaming (MCP streamable HTTP, endpoint /mcp) rather than the old SSE
+    # transport: what current clients expect, and the only one Open WebUI's
+    # MCP support speaks.
+    #
+    # Server credentials live in /etc/mcp-gateway/secrets.env (`name=value`
+    # lines, owned by DOCKER_PUID, mode 400), named by `secrets:` in the
+    # registry. Never under /opt/docker: the containers-data server lets a
+    # model read everything there, the registry included.
     command:
-      - "--transport=sse"
+      - "--transport=streaming"
       - "--port=8080"
       - "--catalog=custom.yaml"
       - "--registry=/mcp/registry.yaml"
+      - "--secrets=/run/secrets/mcp_secret"
       - "--verify-signatures=false"
     environment:
       TZ: "${TZ}"
@@ -97,6 +107,7 @@ services:
       - /opt/docker/mcp-gateway/mcp-gateway_config:/mcp:ro
       - /opt/docker/mcp-gateway/mcp-gateway_config/registry.yaml:/.docker/mcp/catalogs/custom.yaml:ro
       - /opt/docker/mcp-gateway/mcp-gateway_certs:/certs:ro
+      - /etc/mcp-gateway/secrets.env:/run/secrets/mcp_secret:ro
       - /opt/docker:/opt/docker:ro
       - /etc/localtime:/etc/localtime:ro
     depends_on:
