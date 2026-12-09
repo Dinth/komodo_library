@@ -598,7 +598,12 @@ services:
     # not reclaimable page cache, so the headroom has to be real.
     # Idle it returns to ~5M once MODEL_IDLE_TIMEOUT releases the model, so this
     # ceiling is only touched during an actual transcription.
-    mem_limit: 8G
+    # +4G for the /tmp RAM disk below, which Docker charges to this limit.
+    mem_limit: 12G
+    # Uploaded audio is spooled to /tmp and deleted after each job: 9-37 GB a
+    # day of throwaway writes that went to the root NVMe.
+    tmpfs:
+      - /tmp:size=4g,mode=1777
     deploy:
       resources:
         reservations:

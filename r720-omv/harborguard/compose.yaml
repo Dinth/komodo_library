@@ -63,12 +63,14 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
-    # Trivy and Grype each load a vulnerability DB of several hundred MB, and
-    # images here run to several GB (Ollama, Frigate, Immich ML): 512M with 5
-    # parallel scans could not finish one. 4G with two at a time.
-    mem_limit: 4G
+    # Trivy and Grype each load a vulnerability DB of several hundred MB (a
+    # scan peaks near 3G), plus the /tmp RAM disk below, which Docker charges
+    # to this limit: 64G tmpfs + ~8G for the scanners.
+    mem_limit: 72G
     environment:
-      MAX_CONCURRENT_SCANS: "2"
+      # One at a time: a scan of the 13 GB whisper image holds its export and
+      # two unpacked copies in the /tmp RAM disk at once.
+      MAX_CONCURRENT_SCANS: "1"
       # Default list minus dive: dive measures layer efficiency, not
       # vulnerabilities, and is the slowest step on multi-GB images.
       ENABLED_SCANNERS: "trivy,grype,syft,dockle,osv"
@@ -84,23 +86,27 @@ services:
         condition: service_healthy
       harborguard-socket-proxy:
         condition: service_healthy
-    # Each scan unpacks the whole image under /tmp (syft/grype "stereoscope-*",
-    # up to ~9 GB) and never removes it: one weekly run wrote ~550 GB to the
-    # worn root NVMe and left 118 GB behind. /tmp and /workspace (scanner DBs +
-    # raw reports, previously lost on every recreate) live on ZFS dataset
-    # Data/harborguard, mounted outside /Data so Backblaze does not upload it.
-    # The wrapper deletes scan folders older than 6 h, hourly, in-container.
+    # Each scan exports the image and each scanner unpacks it again under /tmp
+    # (syft/grype "stereoscope-*", up to ~9 GB each), so a full weekly run of
+    # all 150 GB of images wrote ~1 TB to the worn root NVMe and left 118 GB of
+    # unpacks behind (HarborGuard never deletes them). /tmp is therefore a RAM
+    # disk, and harborguard_scan.js only scans changed images (plus a 28-day
+    # refresh). The wrapper removes leftover unpacks whenever no syft/grype
+    # process is running, so the RAM disk does not fill up during a run.
+    tmpfs:
+      - /tmp:size=64g,mode=1777
     entrypoint:
       - /bin/sh
       - -c
       - |
-        (while :; do find /tmp -maxdepth 1 -name 'stereoscope-*' -mmin +360 -exec rm -rf {} + 2>/dev/null; sleep 3600; done) &
+        (while :; do pgrep -x syft >/dev/null || pgrep -x grype >/dev/null || rm -rf /tmp/stereoscope-* 2>/dev/null; sleep 60; done) &
         exec docker-entrypoint.sh "$$@"
       - --
     command: ["/start.sh"]
     volumes:
-      - /srv/harborguard/tmp:/tmp
-      - /srv/harborguard/workspace:/workspace
+      # Scanner vulnerability DBs (~7 GB) and raw reports: kept across
+      # recreates (they were lost on every image update before 2026-12-09).
+      - /opt/docker/harborguard/workspace:/workspace
     ports:
       - "3005:3005"
     networks:
