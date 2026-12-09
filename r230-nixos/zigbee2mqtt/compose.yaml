@@ -34,6 +34,11 @@ services:
     mem_limit: 256M
     environment:
       TZ: "${TZ}"
+      # Login for the web page (asked once per browser). Without it anyone on
+      # the LAN could switch the valves and relays, remove devices or open the
+      # network for joining. Home Assistant uses MQTT and is not affected. The
+      # healthcheck below fetches the static page, which needs no token.
+      ZIGBEE2MQTT_CONFIG_FRONTEND_AUTH_TOKEN: "${ZIGBEE2MQTT_AUTH_TOKEN}"
     healthcheck:
       test: 'wget -q -T2 -O- http://localhost:8080/ | grep Zigbee2MQTT || exit 1'
     ports:
