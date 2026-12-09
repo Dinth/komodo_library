@@ -149,6 +149,23 @@ services:
     # Loki rejected the resent entries as "too far behind".
     # --stability.level=experimental: loki.source.syslog's `raw` format (the
     # iDRAC listener) is experimental. Only that listener uses it.
+    # loki.source.docker never forgets a container (grafana/alloy#7770): its
+    # positions file kept every container ever seen (232 of 405 gone by
+    # 2026-12-09) and is rewritten whole every 10 s. On every start, before
+    # Alloy loads it, drop the entries whose container no longer exists
+    # (/var/lib/docker/containers is mounted below). The file is only touched
+    # if it has the expected 3-lines-per-entry layout.
+    entrypoint:
+      - /bin/bash
+      - -c
+      - |
+        P=/var/lib/alloy/data/loki.source.docker.docker_logs/positions.yml
+        if [ -s "$$P" ] && awk 'NR==1 && $$0!="positions:"{b=1} NR>1 && (NR-2)%3==0 && !/^  \? path: /{b=1} END{exit b || (NR-1)%3}' "$$P"; then
+          awk -v D=/var/lib/docker/containers 'NR==1{print; next} (NR-2)%3==0{k=1; if (match($$0, /cursor-[0-9a-f]+$$/)) {id=substr($$0, RSTART+7); k=(system("test -d " D "/" id)==0)}} k' "$$P" > "$$P.prune" && cat "$$P.prune" > "$$P"
+          rm -f "$$P.prune"
+        fi
+        exec /bin/alloy "$$@"
+      - --
     command: [ "run", "--server.http.listen-addr=0.0.0.0:12345", "/etc/alloy/config.alloy", "--disable-reporting", "--storage.path=/var/lib/alloy/data", "--stability.level=experimental" ]
     environment:
       TZ: "${TZ}"
