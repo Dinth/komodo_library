@@ -94,7 +94,9 @@ services:
     security_opt:
       - no-new-privileges:true
     user: "${MEDIA_PUID}:${MEDIA_PGID}"
-    mem_limit: 4G
+    # Peaked at 2.4G with models loaded during jobs; with MODEL_TTL=0 below
+    # they stay loaded, so leave headroom for all of them at once (OCR too).
+    mem_limit: 6G
     deploy:
       resources:
         reservations:
@@ -109,6 +111,13 @@ services:
       # Optimised re-exports of the same models (v3.3.0+): faster, less VRAM,
       # numerically equivalent outputs, so no jobs need re-running.
       MACHINE_LEARNING_MODEL_REVISION: "v2"
+      # Smart search answered the first query after five idle minutes only
+      # once the model had loaded again. Load the CLIP model at start (must
+      # match Administration → Machine Learning → Smart search) and never
+      # unload a model: the T4 has the VRAM to spare.
+      MACHINE_LEARNING_PRELOAD__CLIP__TEXTUAL: "ViT-SO400M-16-SigLIP2-384__webli"
+      MACHINE_LEARNING_PRELOAD__CLIP__VISUAL: "ViT-SO400M-16-SigLIP2-384__webli"
+      MACHINE_LEARNING_MODEL_TTL: "0"
     healthcheck:
       disable: false
       start_period: 10m
