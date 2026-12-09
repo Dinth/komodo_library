@@ -33,13 +33,14 @@ services:
       # confusable-words checks (their/there, loose/lose).
       langtool_languageModel: "/ngrams"
       # The browser extension sends the same paragraph again after every pause
-      # in typing: keep checked sentences (cacheSize) and warm rule pipelines,
-      # so a repeat and the first check after a quiet hour skip the work.
+      # in typing: keep checked sentences (cacheSize) and reuse rule pipelines
+      # for an hour, so a repeat skips the work. No pipelinePrewarming: it
+      # builds pipelines for every language at start and ran the 1 GB heap
+      # out of memory in a restart loop (2026-12-09).
       langtool_cacheSize: "2500"
       langtool_pipelineCaching: "true"
       langtool_maxPipelinePoolSize: "100"
       langtool_pipelineExpireTimeInSeconds: "3600"
-      langtool_pipelinePrewarming: "true"
       Java_Xms: "256m"
       Java_Xmx: "1g"
     ports:
