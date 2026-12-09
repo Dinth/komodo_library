@@ -114,8 +114,11 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    # Only job: container health/status from both Docker hosts, published for
+    # Prometheus on :9273 (telegraf.conf, server-side). Its host CPU/memory/
+    # disk/network inputs and InfluxDB output went on 2026-12-09: node-exporter
+    # already has those figures, and nothing read the InfluxDB copy.
     environment:
-      INFLUX_TOKEN: "${INFLUXDB_TOKEN}"
       TZ: "${TZ}"
     hostname: telegraf
     ipc: private
@@ -126,9 +129,6 @@ services:
     volumes:
       - /opt/docker/influxdb-telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:ro
     depends_on:
-      influxdb:
-        condition: service_healthy
-        restart: true
       telegraf-socket-proxy:
         condition: service_healthy
     healthcheck:
@@ -182,14 +182,16 @@ services:
       # for channel planning around the 2.4 GHz Zigbee network. Off upstream
       # because it adds a series set per neighbour network.
       UP_UNIFI_CONTROLLER_0_SAVE_ROGUE: "true"
-      # InfluxDB configuration
-      UP_INFLUXDB_URL: "http://influxdb:8086"
-      UP_INFLUXDB_ORG: "wickhay"
-      UP_INFLUXDB_BUCKET: "network"
-      UP_INFLUXDB_AUTH_TOKEN: "${INFLUXDB_TOKEN}"
+      # Prometheus only (unpoller's /metrics, scraped by the `unpoller` job),
+      # which is what the UniFi dashboard and the UnifiAccessPointDown alert
+      # read. The InfluxDB copy (the `network` bucket) was 95% of InfluxDB,
+      # 9.3 GB on the root NVMe, re-exported nightly by Backrest's influx
+      # backup, and read by nothing.
+      UP_INFLUXDB_DISABLE: "true"
       # Poller configuration
       UP_POLLER_DEBUG: "false"
-      UP_POLLER_QUIET: "false"
+      # Errors only: it logged two "it worked" lines every 30 seconds.
+      UP_POLLER_QUIET: "true"
     hostname: unpoller
     ipc: private
     networks:
@@ -197,9 +199,6 @@ services:
     ports: []
     volumes:
       - /opt/docker/influxdb-telegraf/unpoller_config:/config:ro
-    depends_on:
-      influxdb:
-        condition: service_healthy
     healthcheck:
       # distroless/static image: no shell or wget. This is upstream's own check.
       test: ["CMD", "/usr/bin/unpoller", "--health"]
