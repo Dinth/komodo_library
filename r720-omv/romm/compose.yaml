@@ -154,12 +154,15 @@ services:
     # Non-root needs no capabilities.
     user: "63797:63797"
     # Snapshot at most hourly: --save 30 1 rewrote a 200 MB dump every 30 s (~3.8 TB/week) and wore the omv NVMe. A clean stop still saves.
-    command: ['valkey-server', '--save', '3600', '1', '--loglevel', 'warning', '--maxmemory', '768mb', '--maxmemory-policy', 'allkeys-lru']
+    # Since RomM 5.5 the LaunchBox metadata lives in an SQLite file under
+    # resources/metadata, so this holds only sessions, job queues and query
+    # caches: ~4 MB where it held 250 MB (limits were 768mb / 1G until then).
+    command: ['valkey-server', '--save', '3600', '1', '--loglevel', 'warning', '--maxmemory', '192mb', '--maxmemory-policy', 'allkeys-lru']
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
-    mem_limit: 1G
+    mem_limit: 256M
     healthcheck:
       # Fast probing only while starting (gates depends_on), 30s once healthy.
       test: '[ $$(valkey-cli ping) = ''PONG'' ]'
