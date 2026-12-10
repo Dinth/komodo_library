@@ -1,0 +1,128 @@
+x-versions:
+  # Docker Hub has only :latest and :dev (no version or date tags; the
+  # Codeberg repo has no git tags either), so :latest is pinned by digest and
+  # WUD watches the digest. Bump by replacing the digest.
+  shitter: &shitter-version "docker.io/mv12star/shitter:latest@sha256:6ce3916aa17349112086b13a898b9b48b2dc8580663f522642e4ffe5826d5dd8"
+  valkey: &valkey-version "docker.io/valkey/valkey:9.2.2-alpine"
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  shitter-valkey:
+    image: *valkey-version
+    container_name: shitter-valkey
+    ipc: private
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    user: "${DOCKER_PUID}:${DOCKER_PGID}"
+    mem_limit: 128M
+    # Pure cache (every key Nitter writes is re-fetchable), so: snapshot at
+    # most hourly instead of upstream's --save 60 1 (a full dump rewrite every
+    # minute on the omv NVMe), and cap memory below mem_limit with LRU
+    # eviction so a busy cache evicts instead of getting OOM-killed.
+    command:
+      - valkey-server
+      - --save
+      - "3600"
+      - "1"
+      - --maxmemory
+      - 96mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --loglevel
+      - warning
+    healthcheck:
+      test: '[ "$$(valkey-cli ping)" = "PONG" ]'
+      start_period: 10s
+      start_interval: 1s
+      timeout: 3s
+      interval: 30s
+      retries: 5
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /opt/docker/shitter/shitter-valkey/data:/data
+    networks:
+      - shitter
+    logging: *default-logging
+    labels:
+      wud.watch: "true"
+      wud.tag.include: '^\d+\.\d+\.\d+-alpine$$'
+      wud.display.name: "Shitter - Valkey"
+      wud.display.icon: "sh:valkey"
+      wud.link.changelog: 'https://github.com/valkey-io/valkey/releases/tag/$${major}.$${minor}.$${patch}'
+
+  shitter:
+    image: *shitter-version
+    container_name: shitter
+    ipc: private
+    restart: unless-stopped
+    # Config and sessions come from the ro bind mount, static files ship in
+    # the image (/src/public); the app writes nothing.
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    user: "${DOCKER_PUID}:${DOCKER_PGID}"
+    mem_limit: 256M
+    environment:
+      TZ: "${TZ}"
+      NITTER_CONF_FILE: "/config/nitter.conf"
+      NITTER_SESSIONS_FILE: "/config/sessions.jsonl"
+    depends_on:
+      shitter-valkey:
+        condition: service_healthy
+    healthcheck:
+      # /about is rendered from md/about.html read at startup: no X API call,
+      # so the check never spends the session account's rate limit (upstream's
+      # /Jack/status/20 check does, on every run).
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/about || exit 1"]
+      start_period: 20s
+      start_interval: 2s
+      timeout: 5s
+      interval: 60s
+      retries: 3
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /opt/docker/shitter/shitter/config:/config:ro
+    networks:
+      - shitter
+      - traefik
+    logging: *default-logging
+    labels:
+      autoheal: "true"
+      traefik.enable: "true"
+      traefik.docker.network: "traefik"
+      traefik.http.routers.shitter.rule: "Host(`shitter.${DOMAIN_NAME}`)"
+      traefik.http.routers.shitter.entrypoints: "websecure"
+      traefik.http.routers.shitter.tls: "true"
+      traefik.http.routers.shitter.tls.certresolver: "letsencrypt"
+      traefik.http.routers.shitter.tls.domains[0].main: "${DOMAIN_NAME}"
+      traefik.http.routers.shitter.tls.domains[0].sans: "*.${DOMAIN_NAME}"
+      # Browser access behind Authelia. FreshRSS fetches the RSS feeds over
+      # the traefik network at http://shitter:8080, bypassing Authelia.
+      traefik.http.routers.shitter.middlewares: "secHeaders@file,authelia-auth@docker"
+      traefik.http.services.shitter.loadbalancer.server.port: "8080"
+      wud.watch: "true"
+      wud.tag.include: '^latest$$'
+      wud.watch.digest: "true"
+      wud.display.name: "Shitter"
+      wud.display.icon: "sh:nitter"
+      # Digest-watched :latest with no releases or tags: link the commit log.
+      wud.link.changelog: 'https://codeberg.org/shitter/shitter/commits/branch/master'
+
+networks:
+  shitter:
+    name: shitter
+    driver: bridge
+  traefik:
+    name: traefik
+    external: true

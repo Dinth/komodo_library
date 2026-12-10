@@ -1632,6 +1632,28 @@ TZ=[[TZ]]
 ##
 
 [[stack]]
+name = "shitter"
+description = """
+X/Twitter privacy front end (Nitter fork).
+https://shitter.${DOMAIN_NAME}"""
+tags = ["stacks"]
+[stack.config]
+server = "r720-omv"
+# No auto_update: shitter is digest-pinned (WUD reports new digests) and
+# valkey is version-pinned.
+git_account = "michal@gawronskikot.com"
+repo = "Dinth/komodo_library"
+run_directory = "r720-omv/shitter"
+environment = """
+TZ=[[TZ]]
+DOCKER_PUID=[[DOCKER_PUID]]
+DOCKER_PGID=[[DOCKER_PGID]]
+DOMAIN_NAME=[[DOMAIN_NAME]]
+"""
+
+##
+
+[[stack]]
 name = "signal-rest-api"
 description = """
 Signal messenger REST API (alerts / notifications) + Apprise notification gateway.
