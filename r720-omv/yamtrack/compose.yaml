@@ -60,6 +60,11 @@ services:
       TMDB_NSFW: "true"
       MAL_NSFW: "true"
       IGDB_NSFW: "true"
+      # Trakt refuses the client ID built into Yamtrack (403 on every call,
+      # even public ones; nothing imported since 2026-07-19), so the import
+      # from Trakt runs on our own app's client ID. The import reads the
+      # public profile by user name, so no client secret or OAuth is needed.
+      TRAKT_API: "${YAMTRACK_TRAKT_API}"
     depends_on:
       yamtrack-valkey:
         condition: service_healthy
