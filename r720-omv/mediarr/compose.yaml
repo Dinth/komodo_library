@@ -4,7 +4,7 @@ x-versions:
   flaresolverr: &flaresolverr-version "flaresolverr/flaresolverr:v3.5.2"
   prowlarr: &prowlarr-version "lscr.io/linuxserver/prowlarr:3.1.0"
   seerr: &seerr-version "ghcr.io/seerr-team/seerr:v3.5.2"
-  suggestarr: &suggestarr-version "ghcr.io/giuseppe99barchetta/suggestarr:v3.6.0"
+  suggestarr: &suggestarr-version "ghcr.io/giuseppe99barchetta/suggestarr:v3.7.0"
   sonobarr: &sonobarr-version "ghcr.io/dodelidoo-labs/sonobarr:0.13.0"
   # Bumping this tag requires re-diffing bazarr/whisperai.py against the new
   # image (patched copy is bind-mounted over upstream's whisper provider).
