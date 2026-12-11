@@ -2,8 +2,8 @@
 # https://github.com/PrintStreamApp/printstream
 # Images are pinned to a release; the bridge runs the app image with `bridge`.
 x-versions:
-  printstream: &printstream-version "ghcr.io/printstreamapp/printstream:1.4.7"
-  printstream-slicer: &printstream-slicer-version "ghcr.io/printstreamapp/printstream-slicer:1.4.7"
+  printstream: &printstream-version "ghcr.io/printstreamapp/printstream:1.4.11"
+  printstream-slicer: &printstream-slicer-version "ghcr.io/printstreamapp/printstream-slicer:1.4.11"
   postgres: &postgres-version "postgres:18.7-bookworm"
 
 x-logging: &default-logging
