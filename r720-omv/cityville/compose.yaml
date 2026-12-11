@@ -12,7 +12,7 @@ x-versions:
   # SQL Server 2022 CU, not 2022-latest. The only DB the app supports
   # (EF Core SqlServer provider). Build list:
   # https://learn.microsoft.com/en-us/troubleshoot/sql/releases/sqlserver-2022/build-versions
-  mssql: &mssql-version "mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04"
+  mssql: &mssql-version "mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04"
 
 x-logging: &default-logging
   driver: "json-file"
