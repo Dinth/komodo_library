@@ -1337,11 +1337,12 @@ OPENTTD_RCON_PASSWORD=[[OPENTTD_RCON_PASSWORD]]
 [[stack]]
 name = "openwebui"
 description = """
-Local AI: Open WebUI chat + Ollama (T4 GPU) + ComfyUI image gen + Crawl4AI + ZeroClaw Signal assistants.
+Local AI: Open WebUI chat + Ollama (T4 GPU) + ComfyUI image gen + Crawl4AI + CLIProxyAPI + ZeroClaw Signal assistants.
 Open WebUI: https://ai.${DOMAIN_NAME}
 Open WebUI LAN: http://10.10.1.13:3311
 Ollama API: http://10.10.1.13:11434 (via metrics proxy; direct :11435)
-ZeroClaw: https://zeroclaw.${DOMAIN_NAME} (Authelia)"""
+ZeroClaw: https://zeroclaw.${DOMAIN_NAME} (Authelia)
+CLIProxyAPI panel: https://cliproxy.${DOMAIN_NAME}/management.html (Authelia, LAN only)"""
 tags = ["stacks", "needs-improvement"]
 [stack.config]
 server = "r720-omv"
@@ -1356,6 +1357,8 @@ DOMAIN_NAME=[[DOMAIN_NAME]]
 TZ=[[TZ]]
 HASS_TOKEN=[[HASS_TOKEN]]
 OPENWEBUI_CRAWL4AI_API_TOKEN=[[OPENWEBUI_CRAWL4AI_API_TOKEN]]
+OPENWEBUI_CLIPROXYAPI_API_KEY=[[OPENWEBUI_CLIPROXYAPI_API_KEY]]
+OPENWEBUI_CLIPROXYAPI_MGMT_PASSWORD=[[OPENWEBUI_CLIPROXYAPI_MGMT_PASSWORD]]
 """
 
 ##

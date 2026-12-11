@@ -25,6 +25,8 @@ x-versions:
   comfyui: &comfyui-version "ghcr.io/ai-dock/comfyui:v2-cuda-12.1.1-base-22.04-v0.2.7"
   comfyui-idle: &comfyui-idle-version "curlimages/curl:8.23.0"
   crawl4ai: &crawl4ai-version "unclecode/crawl4ai:0.9.6"
+  # Upstream releases almost daily.
+  cliproxyapi: &cliproxyapi-version "eceasy/cli-proxy-api:v8.1.21"
   # Prebuilt Debian image (bash/git/curl + the web dashboard bundle). The
   # default distroless image has NO shell and breaks the agent's shell tool;
   # the prebuilt ghcr images also lack the channel-signal Cargo feature. So this
@@ -752,6 +754,113 @@ services:
     volumes:
       - /etc/localtime:/etc/localtime:ro
       - /opt/docker/openwebui/crawl4ai_data:/data
+  # CLIProxyAPI: serves the models of signed-in AI subscriptions (Claude,
+  # ChatGPT/Codex, Gemini, ...) as one OpenAI-compatible API. Open WebUI uses it
+  # as an OpenAI connection: http://cliproxyapi:8317/v1 with the API key below
+  # (Admin > Settings > Connections; stored in Open WebUI's DB, not in env).
+  #
+  # Provider sign-ins are done in the management panel,
+  # https://cliproxy.${DOMAIN_NAME}/management.html (Authelia + LAN only, then
+  # MANAGEMENT_PASSWORD). The OAuth flow ends on a http://localhost:<port>/...
+  # address that does not load in the browser: paste that address back into
+  # the panel. That is why none of upstream's callback ports are published.
+  #
+  # Everything it keeps is under /data: config.yaml, auths/ (the OAuth tokens),
+  # static/ (the panel, downloaded from GitHub on first use) and kv.db.
+  cliproxyapi:
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    container_name: cliproxyapi
+    # The image expects root, with config.yaml next to the binary and tokens in
+    # /root. This wrapper lets it run as the unprivileged user from one data
+    # folder: it writes a minimal config.yaml on the first start only, then
+    # hands over to the server (exec, so it is PID 1 and stops cleanly).
+    # After that config.yaml belongs to the panel, which saves settings into
+    # it: changing the Komodo variable later does NOT change the API key.
+    # A missing Komodo variable arrives as the literal "[[NAME]]", hence the
+    # check. umask 077 also covers the token files the server writes.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        umask 077
+        if [ ! -s /data/config.yaml ]; then
+          case "$$CLIPROXYAPI_API_KEY" in
+            ''|'[['*) echo "[seed] CLIPROXYAPI_API_KEY is not set, not writing config.yaml" >&2; exit 1 ;;
+          esac
+          printf '%s\n' \
+            'config-version: 8' \
+            'server:' \
+            '  port: 8317' \
+            'access:' \
+            '  api-keys:' \
+            "    - \"$$CLIPROXYAPI_API_KEY\"" \
+            'oauth:' \
+            '  auth-dir: "/data/auths"' > /data/config.yaml
+          echo "[seed] wrote /data/config.yaml"
+        fi
+        exec ./CLIProxyAPI -config /data/config.yaml
+    environment:
+      # Read by the wrapper above on the first start only.
+      CLIPROXYAPI_API_KEY: "${OPENWEBUI_CLIPROXYAPI_API_KEY}"
+      # Turns the management API and panel on for callers other than
+      # localhost, with this as the key; nothing is written to config.yaml.
+      # Empty = management off (404).
+      MANAGEMENT_PASSWORD: "${OPENWEBUI_CLIPROXYAPI_MGMT_PASSWORD}"
+      # Panel download and log files go under here instead of the root-owned
+      # program folder.
+      WRITABLE_PATH: "/data"
+      HOME: "/data"
+      # The image is built with Asia/Shanghai as its local time.
+      TZ: "${TZ}"
+    hostname: cliproxyapi
+    image: *cliproxyapi-version
+    ipc: private
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: '512M'
+    healthcheck:
+      # No curl or wget in the image (plain Debian + the binary): bash /dev/tcp.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8317 && printf 'GET /healthz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '^HTTP/1.[01] 200' <&3"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # openwebui: the API for Open WebUI. traefik: the panel's router. No
+    # published port; other containers on either network can reach :8317 but
+    # need the API key (or the management password).
+    networks:
+      - openwebui
+      - traefik
+    labels:
+      autoheal: "true"
+      traefik.enable: "true"
+      traefik.docker.network: "traefik"
+      traefik.http.routers.cliproxyapi.rule: "Host(`cliproxy.${DOMAIN_NAME}`)"
+      traefik.http.routers.cliproxyapi.entrypoints: "websecure"
+      traefik.http.routers.cliproxyapi.tls: "true"
+      traefik.http.routers.cliproxyapi.tls.certresolver: "letsencrypt"
+      traefik.http.routers.cliproxyapi.tls.domains[0].main: "${DOMAIN_NAME}"
+      traefik.http.routers.cliproxyapi.tls.domains[0].sans: "*.${DOMAIN_NAME}"
+      traefik.http.routers.cliproxyapi.middlewares: "secHeaders@file,authelia-auth@docker,lan-only@file"
+      traefik.http.services.cliproxyapi.loadbalancer.server.port: "8317"
+      wud.watch: "true"
+      wud.tag.include: '^v\d+\.\d+\.\d+$$'
+      wud.display.name: "CLIProxyAPI"
+      wud.display.icon: "mdi:api"
+      wud.link.changelog: 'https://github.com/router-for-me/CLIProxyAPI/releases/tag/v$${major}.$${minor}.$${patch}'
+    restart: unless-stopped
+    user: "${DOCKER_PUID}:${DOCKER_PGID}"
+    volumes:
+      - /opt/docker/openwebui/cliproxyapi_data:/data
   # ZeroClaw's Signal channel requires the NATIVE signal-cli HTTP daemon API
   # (/api/v1/rpc JSON-RPC + /api/v1/events SSE), which the bbernhard REST API in
   # the signal-rest-api stack does not expose. This sidecar reuses the same
