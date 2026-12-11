@@ -3,10 +3,9 @@ x-versions:
   # 2.46.0 on 2026-10-27, flagged pre-release on GitHub), so WUD reports them
   # as updates; the Docker Hub `stable` tag shows which version is stable.
   n8n: &n8n-version "n8nio/n8n:2.45.5"
-  # n8n-mcp follows :latest and the Komodo stack has auto_update on
-  # (stacks.toml), skipping n8n and n8n-postgres: Global Auto Update
-  # redeploys it when a new image lands (checked every 8 h). WUD ignores it.
-  n8n-mcp: &n8n-mcp-version "ghcr.io/czlonkowski/n8n-mcp:latest"
+  # Pinned like the other MCP servers (was :latest with Komodo auto-update);
+  # WUD reports new releases.
+  n8n-mcp: &n8n-mcp-version "ghcr.io/czlonkowski/n8n-mcp:2.106.0"
   postgres: &postgres-version "postgres:18.7-alpine"
 
 x-logging: &default-logging
@@ -53,7 +52,6 @@ services:
       TZ: "${TZ}"
       N8N_DIAGNOSTICS_ENABLED: "false"
       N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
-      DEBUG: "true"
       N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
       N8N_USER_FOLDER: "/home/node/.n8n"
       N8N_RUNNERS_ENABLED: "true"
@@ -62,14 +60,13 @@ services:
       # and, from 2.45, its system task failed every 15 min against a licence
       # cert that expired in May 2025 ("A system task run failed").
       N8N_LICENSE_AUTO_RENEW_ENABLED: "false"
-      N8N_METRICS: 'true'
-      N8N_METRICS_INCLUDE_DEFAULT_METRICS: 'true'
-      N8N_METRICS_INCLUDE_WORKFLOW_ID_LABEL: 'true'
+      # Off: Prometheus has no job for it and no workflow runs. To use it, set
+      # "true" and add n8n:5678 to Prometheus.
+      N8N_METRICS: "false"
       N8N_PROTOCOL: "https"
       N8N_HOST: "auto.${DOMAIN_NAME}"
       N8N_EDITOR_BASE_URL: "https://auto.${DOMAIN_NAME}"
       WEBHOOK_URL: "https://auto.${DOMAIN_NAME}"
-      WEBHOOK_TUNNEL_URL: "https://auto.${DOMAIN_NAME}"
       N8N_TRUST_PROXY_HEADERS: "true"
     depends_on:
       n8n-postgres:
@@ -99,7 +96,9 @@ services:
       traefik.http.routers.n8n.tls.certresolver: "letsencrypt"
       traefik.http.routers.n8n.tls.domains[0].main: "${DOMAIN_NAME}"
       traefik.http.routers.n8n.tls.domains[0].sans: "*.${DOMAIN_NAME}"
-      traefik.http.routers.n8n.middlewares: "secHeaders@file"
+      # LAN only: no workflow has a webhook. When one does, add a second router
+      # for /webhook/ and /form/ without lan-only, so the editor stays private.
+      traefik.http.routers.n8n.middlewares: "secHeaders@file,lan-only@file"
       traefik.http.services.n8n.loadbalancer.server.port: "5678"
       wud.watch: "true"
       wud.tag.include: '^\d+\.\d+\.\d+$$'
@@ -173,8 +172,9 @@ services:
     logging: *default-logging
     labels:
       autoheal: "true"
-      # Komodo auto_update keeps :latest current (see x-versions).
-      wud.watch: "false"
+      wud.watch: "true"
+      wud.tag.include: '^\d+\.\d+\.\d+$$'
+      wud.link.changelog: "https://github.com/czlonkowski/n8n-mcp/releases/tag/v$${major}.$${minor}.$${patch}"
       wud.display.name: "n8n MCP"
       wud.display.icon: "sh:n8n"
 
