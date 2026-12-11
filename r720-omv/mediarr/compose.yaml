@@ -723,6 +723,7 @@ services:
   # so peers that are themselves firewalled can't be reached. Forwarding a
   # second AirVPN port, adding it to FIREWALL_VPN_INPUT_PORTS and setting
   # SLSKD_SLSK_LISTEN_PORT to it would fix that.
+  # Download only: the music library is not shared.
   # Web UI: http://10.10.1.13:5030 (published on gluetun).
   #############################################################################
   slskd:
@@ -755,15 +756,14 @@ services:
       SLSKD_SLSK_PASSWORD: "${SLSK_PASSWORD}"
       SLSKD_DOWNLOADS_DIR: "/downloads/complete"
       SLSKD_INCOMPLETE_DIR: "/downloads/incomplete"
-      # Soulseek expects a share back; the music library, read-only.
-      SLSKD_SHARED_DIR: "/music"
+      # Shares nothing: no SLSKD_SHARED_DIR and no library mount, and the
+      # image sets no default share. Some peers refuse users who share nothing.
       SLSKD_UPLOAD_SLOTS: "5"
       # KiB/s, all uploads together.
       SLSKD_UPLOAD_SPEED_LIMIT: "2048"
     volumes:
       - /opt/docker/mediarr/slskd_app:/app
       - /Data/Unsorted/slskd:/downloads
-      - /Data/Music:/music:ro
     # The image's own check waits 60 minutes before it counts.
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:5030/health"]
