@@ -24,9 +24,11 @@ enabled = true
 # posts text with no Content-Type (apprise rejects it) and Custom posts the
 # raw alert JSON. [[APPRISE_ADMIN_PASSWORD]] is interpolated by Komodo at send
 # time, as autoheal does with the same login.
-# Only what Grafana and WUD can't see: unreachable servers, Periphery/Core
-# version drift and failed builds/procedures/actions (rebuild-local-images
-# reports here). Host CPU/memory/disk stay with Grafana, image updates with WUD.
+# Only what Grafana and WUD can't see: unreachable servers, a Periphery that
+# answers while Docker does not (ServerDockerUnavailable, new in Komodo 2.4),
+# Periphery/Core version drift and failed builds/procedures/actions
+# (rebuild-local-images reports here). Host CPU/memory/disk stay with Grafana,
+# image updates with WUD.
 [[alerter]]
 name = "signal"
 description = "Komodo alerts to the Signal tech group via apprise (key: komodo)."
@@ -36,6 +38,7 @@ endpoint.type = "Discord"
 endpoint.params.url = "http://admin:[[APPRISE_ADMIN_PASSWORD]]@apprise:8000/notify/komodo?:content=body"
 alert_types = [
   "ServerUnreachable",
+  "ServerDockerUnavailable",
   "ServerVersionMismatch",
   "BuildFailed",
   "RepoBuildFailed",
