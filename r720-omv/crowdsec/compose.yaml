@@ -20,7 +20,7 @@
 
 x-versions:
   crowdsec-socket-proxy: &crowdsec-socket-proxy-version "wollomatic/socket-proxy:1.14.0"
-  crowdsec: &crowdsec-version "crowdsecurity/crowdsec:v1.8.2"
+  crowdsec: &crowdsec-version "crowdsecurity/crowdsec:v1.8.3"
 
 x-logging: &default-logging
   driver: "json-file"
