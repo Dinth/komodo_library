@@ -182,6 +182,16 @@ services:
     hostname: nextcloud
     ipc: private
     restart: unless-stopped
+    # Start only once the database and cache answer. The notify-push mod runs
+    # `occ config:system:get redis` once at boot; occ needs the DB, and if it
+    # fails the mod prints "Redis does not seem to be configued" and sleeps
+    # forever, so /push/ws returns 502 until the next restart. That happened on
+    # the 2026-12-10 17:36 redeploy, while Postgres was still in crash recovery.
+    depends_on:
+      nextcloud-postgres:
+        condition: service_healthy
+      nextcloud-valkey:
+        condition: service_healthy
     entrypoint:
       - /init
     working_dir: /
