@@ -1,5 +1,5 @@
 x-versions:
-  komodo-core: &komodo-core-version "ghcr.io/moghtech/komodo-core:2.3.4"
+  komodo-core: &komodo-core-version "ghcr.io/moghtech/komodo-core:2.4.0"
   mongo: &mongo-version "mongo:8.3.17"
 
 x-logging: &default-logging
@@ -102,6 +102,10 @@ services:
       # cAdvisor) keeps the fine-grained history.
       KOMODO_MONITORING_INTERVAL: "1-min"
       KOMODO_RESOURCE_POLL_INTERVAL: "5-min"
+      # From 2.4 Core closes idle keep-alive connections after 30 s. Traefik
+      # keeps its upstream connections for 90 s, so a request sent on one that
+      # Core has just closed comes back as a 502. Keep Core's limit above 90.
+      KOMODO_HTTP_HEADER_READ_TIMEOUT_SECONDS: "100"
       KOMODO_LOCAL_AUTH: "true"
       # No self-sign-up on the LAN-wide Traefik route; new users are created
       # by an admin.
