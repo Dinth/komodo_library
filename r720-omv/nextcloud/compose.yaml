@@ -1,6 +1,6 @@
 x-versions:
   nextcloud: &nextcloud-version "linuxserver/nextcloud:35.0.3"
-  valkey: &valkey-version "docker.io/valkey/valkey:9.2.1-alpine"
+  valkey: &valkey-version "docker.io/valkey/valkey:9.2.2-alpine"
   # Pinned and watched by WUD since 2026-12-07. On :latest with Komodo
   # auto_update, nextcloud-mcp was redeployed 20 times in 30 days and each
   # restart cut ZeroClaw's session. (auto_update in stacks.toml now finds

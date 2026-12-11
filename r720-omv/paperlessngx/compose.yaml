@@ -1,7 +1,7 @@
 x-versions:
   paperlessngx: &paperlessngx-version "ghcr.io/paperless-ngx/paperless-ngx:3.5.1"
   postgres: &postgres-version "docker.io/postgres:18.7-alpine"
-  valkey: &valkey-version "docker.io/valkey/valkey:9.2.1-alpine"
+  valkey: &valkey-version "docker.io/valkey/valkey:9.2.2-alpine"
   # Pinned to Tika 3.x -- paperless-ngx targets the Tika 3 server API; a 4.0
   # exists but don't follow it.
   tika: &tika-version "docker.io/apache/tika:3.4.0.0"

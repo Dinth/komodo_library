@@ -4,7 +4,7 @@ x-versions:
   # Update redeploys it when a new image lands (checked every 8 h). WUD
   # ignores it.
   searxng: &searxng-version "docker.io/searxng/searxng:latest"
-  valkey: &valkey-version "docker.io/valkey/valkey:9.2.1-alpine"
+  valkey: &valkey-version "docker.io/valkey/valkey:9.2.2-alpine"
 
 x-logging: &default-logging
   driver: "json-file"
