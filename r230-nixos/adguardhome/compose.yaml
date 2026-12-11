@@ -1,5 +1,5 @@
 x-versions:
-  adguardhome: &adguardhome-version "adguard/adguardhome:v1.0.1"
+  adguardhome: &adguardhome-version "adguard/adguardhome:v1.0.2"
 
 x-logging: &default-logging
   driver: "json-file"
