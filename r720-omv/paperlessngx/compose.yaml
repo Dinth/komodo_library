@@ -296,6 +296,10 @@ services:
       # --- Public URL / proxy
       PAPERLESS_URL: "https://papers.${DOMAIN_NAME}"
       PAPERLESS_PROXY_SSL_HEADER: '["HTTP_X_FORWARDED_PROTO", "https"]'
+      # 3.6.0: session/CSRF cookies are https-only, so browser sign-in works
+      # on the papers. route only, not on http://<LAN IP>:8583. API-token
+      # clients (Homepage tile) are unaffected.
+      PAPERLESS_COOKIE_SECURE: "true"
       # --- Outgoing mail ("e-mail this document" and workflow e-mail actions).
       # Same route as Nextcloud and Authelia: the Workspace SMTP relay, which
       # accepts r720's address without a login, so no user or password here.
