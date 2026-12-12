@@ -24,7 +24,7 @@ services:
     # cached image and never rebuilds. A new tag forces a fresh build.
     # Same applies when vdirsyncer_job.py or patch_dav.py changes (both are
     # COPYed into the image).
-    image: vdirsyncer-patched:2.7.0-p6
+    image: vdirsyncer-patched:2.7.1-p6
     pull_policy: never
     container_name: vdirsyncer
     ipc: private
@@ -88,7 +88,7 @@ services:
     labels:
       autoheal: "true"
       wud.watch: "true"
-      wud.image.name: "bleala/vdirsyncer:2.7.0"
+      wud.image.name: "bleala/vdirsyncer:2.7.1"
       wud.tag.include: '^\d+\.\d+\.\d+$$'
       wud.display.name: "vdirsyncer"
       wud.link.changelog: 'https://github.com/Bleala/Vdirsyncer-DOCKERIZED/releases/tag/$${major}.$${minor}.$${patch}'
