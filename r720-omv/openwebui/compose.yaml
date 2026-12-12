@@ -620,6 +620,14 @@ services:
       # Tools and stored in the DB (tool_server.connections). The MCP_SERVERS /
       # OPENWEBUI_MCP_SYNC_MODE vars that were here are read by nothing.
       TZ: "${TZ}"
+    # Calendar sync (CalDAV) with Nextcloud. Open WebUI refuses to fetch from
+    # private addresses, and on the LAN nc.${DOMAIN_NAME} resolves to one. This
+    # points the name at the home's public address instead (the router loops it
+    # back), so the guard stays on rather than switching it off for every URL
+    # with ENABLE_LOCAL_WEB_FETCH. Without the variable the name goes to a
+    # documentation-only address: sync fails, nothing else is affected.
+    extra_hosts:
+      - "nc.${DOMAIN_NAME}:${HOME_WAN_IP:-192.0.2.1}"
     hostname: openwebui
     image: *openwebui-version
     ipc: private
