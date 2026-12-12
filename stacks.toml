@@ -1879,6 +1879,31 @@ VOUCHERVAULT_OIDC_CLIENT_SECRET=[[VOUCHERVAULT_OIDC_CLIENT_SECRET]]
 ##
 
 [[stack]]
+name = "worldmonitor"
+description = """
+World Monitor: live world map of news, conflicts, flights, ships and markets, with AI briefs from the local Ollama.
+https://world.${DOMAIN_NAME}"""
+tags = ["stacks"]
+[stack.config]
+server = "r720-omv"
+git_account = "michal@gawronskikot.com"
+repo = "Dinth/komodo_library"
+run_directory = "r720-omv/worldmonitor"
+environment = """
+DOMAIN_NAME=[[DOMAIN_NAME]]
+TZ=[[TZ]]
+DOCKER_PUID=[[DOCKER_PUID]]
+DOCKER_PGID=[[DOCKER_PGID]]
+WORLDMONITOR_SESSION_SECRET=[[WORLDMONITOR_SESSION_SECRET]]
+WORLDMONITOR_REDIS_PASSWORD=[[WORLDMONITOR_REDIS_PASSWORD]]
+WORLDMONITOR_REDIS_TOKEN=[[WORLDMONITOR_REDIS_TOKEN]]
+WORLDMONITOR_RELAY_SHARED_SECRET=[[WORLDMONITOR_RELAY_SHARED_SECRET]]
+WORLDMONITOR_RELAY_KEY=[[WORLDMONITOR_RELAY_KEY]]
+"""
+
+##
+
+[[stack]]
 name = "wud"
 description = """
 What's Up Docker: watches container images for updates (r720-omv + r230-nixos).

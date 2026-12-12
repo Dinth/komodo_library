@@ -1,0 +1,371 @@
+# World Monitor: live world map of news, conflicts, military flights, ships,
+# markets and climate, with AI briefs written by the local Ollama.
+# https://world.${DOMAIN_NAME} (behind Authelia: the app has no sign-in of its
+# own on a self-hosted install).
+#
+# The release number appears FOUR times below (three images + the seeder's
+# source download) and all four change together: the seed scripts must come
+# from the same release as the images.
+x-versions:
+  worldmonitor: &worldmonitor-version "ghcr.io/koala73/worldmonitor-selfhosted:2.11.11"
+  worldmonitor-relay: &worldmonitor-relay-version "ghcr.io/koala73/worldmonitor-ais-relay:2.11.11"
+  worldmonitor-redis-rest: &worldmonitor-redis-rest-version "ghcr.io/koala73/worldmonitor-redis-rest:2.11.11"
+  worldmonitor-release: &worldmonitor-release "2.11.11"
+  valkey: &valkey-version "docker.io/valkey/valkey:9.2.2-alpine"
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  worldmonitor:
+    image: *worldmonitor-version
+    container_name: worldmonitor
+    hostname: worldmonitor
+    ipc: private
+    restart: unless-stopped
+    # nginx (static dashboard, :8080) + the Node API under supervisord, as the
+    # image's own unprivileged user.
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 2G
+    environment:
+      TZ: "${TZ}"
+      UPSTASH_REDIS_REST_URL: "http://worldmonitor-redis-rest:8079"
+      UPSTASH_REDIS_REST_TOKEN: "${WORLDMONITOR_REDIS_TOKEN}"
+      # Signs the anonymous browser session. Under 32 characters the container
+      # exits at start, so the Komodo variable has to exist before deploying.
+      WM_SESSION_SECRET: "${WORLDMONITOR_SESSION_SECRET}"
+      LOCAL_API_PORT: "46123"
+      LOCAL_API_MODE: "docker"
+      # Never fall back to the World Monitor cloud for data this install lacks.
+      LOCAL_API_CLOUD_FALLBACK: "false"
+      WS_RELAY_URL: "http://worldmonitor-ais-relay:3004"
+      RELAY_SHARED_SECRET: "${WORLDMONITOR_RELAY_SHARED_SECRET}"
+      # Lets the relay and the seeder read this install's own news digest.
+      WORLDMONITOR_RELAY_KEY: "${WORLDMONITOR_RELAY_KEY}"
+      # No paid "desktop key" here: with this off, nothing is ever forwarded to
+      # the World Monitor cloud and the Settings entry for it is hidden.
+      WORLDMONITOR_SELFHOST_RELAY: "off"
+      # AI briefs on the local Ollama (reached over the traefik network), so
+      # nothing leaves the house. The model must be gemma4:12b-32k, NOT
+      # gemma4:e4b: this endpoint cannot send a context size, and a call to
+      # e4b reloads it at Ollama's 8k default, which replaces Home Assistant's
+      # pinned 16k copy and pushes 12b-32k out of memory (seen 2026-12-12).
+      # 12b-32k carries its context size in its own definition, so calls reuse
+      # the copy that is already loaded.
+      OLLAMA_API_URL: "http://ollama:11434"
+      OLLAMA_MODEL: "gemma4:12b-32k"
+    depends_on:
+      worldmonitor-redis-rest:
+        condition: service_healthy
+      worldmonitor-ais-relay:
+        condition: service_started
+    networks:
+      - worldmonitor
+      - traefik
+    logging: *default-logging
+    healthcheck:
+      # Goes through nginx to the Node API, so it proves both are up.
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/sidecar-health >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5m
+      start_interval: 5s
+    labels:
+      autoheal: "true"
+      traefik.enable: "true"
+      traefik.http.routers.worldmonitor.rule: "Host(`world.${DOMAIN_NAME}`)"
+      traefik.http.routers.worldmonitor.entrypoints: "websecure"
+      traefik.http.routers.worldmonitor.tls: "true"
+      traefik.http.routers.worldmonitor.tls.certresolver: "letsencrypt"
+      traefik.http.routers.worldmonitor.tls.domains[0].main: "${DOMAIN_NAME}"
+      traefik.http.routers.worldmonitor.tls.domains[0].sans: "*.${DOMAIN_NAME}"
+      # secHeaders' baseline CSP plus what this app needs: the Live News and
+      # Live Webcams panels (YouTube and Windy frames, video streams from other
+      # hosts). It replaces the CSP the image sends, and because scripts are
+      # limited to this host, the browser never loads the project's analytics
+      # script (abacus.worldmonitor.app), which the published image includes.
+      # Listed before secHeaders@file because the first middleware wins on
+      # response headers. Keep the baseline in sync with traefik_dynamic.yml.
+      traefik.http.middlewares.worldmonitor-csp.headers.customresponseheaders.Content-Security-Policy: >-
+        default-src 'self' blob: data:;
+        script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:;
+        style-src 'self' 'unsafe-inline' blob: data:;
+        img-src 'self' blob: data: https:;
+        font-src 'self' blob: data:;
+        object-src 'none';
+        frame-ancestors 'self';
+        connect-src 'self' https: wss: blob: data:;
+        form-action 'self';
+        media-src 'self' blob: data: https:;
+        worker-src 'self' blob: data:;
+        child-src 'self' blob: data:;
+        frame-src 'self' blob: data: https://www.youtube.com https://www.youtube-nocookie.com https://webcams.windy.com
+      traefik.http.routers.worldmonitor.middlewares: "worldmonitor-csp,secHeaders@file,authelia-auth@docker"
+      traefik.http.services.worldmonitor.loadbalancer.server.port: "8080"
+      wud.watch: "true"
+      wud.tag.include: '^\d+\.\d+\.\d+$$'
+      wud.link.changelog: 'https://github.com/koala73/worldmonitor/releases/tag/v$${major}.$${minor}.$${patch}'
+      wud.display.name: "World Monitor"
+      wud.display.icon: "mdi:earth"
+
+  # Live feeds the dashboard cannot fetch on demand (markets, conflict events,
+  # news digest warm-up, ship tracking once an AISStream key is added).
+  worldmonitor-ais-relay:
+    image: *worldmonitor-relay-version
+    container_name: worldmonitor-ais-relay
+    hostname: worldmonitor-ais-relay
+    ipc: private
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 2G
+    environment:
+      TZ: "${TZ}"
+      PORT: "3004"
+      RELAY_SHARED_SECRET: "${WORLDMONITOR_RELAY_SHARED_SECRET}"
+      UPSTASH_REDIS_REST_URL: "http://worldmonitor-redis-rest:8079"
+      UPSTASH_REDIS_REST_TOKEN: "${WORLDMONITOR_REDIS_TOKEN}"
+      # The relay refuses a plain-http store unless told it is deliberate.
+      UPSTASH_ALLOW_INSECURE_HTTP: "true"
+      # Read the news digest from this install, not from the project's cloud.
+      API_BASE_URL: "http://worldmonitor:8080"
+      WORLDMONITOR_RELAY_KEY: "${WORLDMONITOR_RELAY_KEY}"
+      # No OLLAMA_* here on purpose: with it the relay sends every headline
+      # batch to the model each 15 minutes to label it. Left on the built-in
+      # keyword labels so the GPU stays free for people.
+    depends_on:
+      worldmonitor-redis-rest:
+        condition: service_healthy
+    networks:
+      - worldmonitor
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3004/health >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5m
+      start_interval: 5s
+    labels:
+      autoheal: "true"
+      wud.watch: "true"
+      wud.tag.include: '^\d+\.\d+\.\d+$$'
+      wud.link.changelog: 'https://github.com/koala73/worldmonitor/releases/tag/v$${major}.$${minor}.$${patch}'
+      wud.display.name: "World Monitor - Relay"
+      wud.display.icon: "mdi:earth"
+
+  # World Monitor's code talks to its store over Upstash's HTTP API; this
+  # translates that to the Valkey below. Reachable inside the stack only.
+  worldmonitor-redis-rest:
+    image: *worldmonitor-redis-rest-version
+    container_name: worldmonitor-redis-rest
+    hostname: worldmonitor-redis-rest
+    ipc: private
+    restart: unless-stopped
+    # The image has no USER line; node (1000) is enough on a port above 1024.
+    user: "1000:1000"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # The proxy buffers each request body whole (16 MB cap), off the Node heap,
+    # so the bound has to be on the container (upstream's own figure).
+    mem_limit: 512M
+    environment:
+      PORT: "8079"
+      SRH_TOKEN: "${WORLDMONITOR_REDIS_TOKEN}"
+      SRH_CONNECTION_STRING: "redis://:${WORLDMONITOR_REDIS_PASSWORD}@worldmonitor-valkey:6379"
+    depends_on:
+      worldmonitor-valkey:
+        condition: service_healthy
+    networks:
+      - worldmonitor
+    logging: *default-logging
+    healthcheck:
+      # The root path answers without the token.
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8079/ >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 1m
+      start_interval: 2s
+    labels:
+      wud.watch: "true"
+      wud.tag.include: '^\d+\.\d+\.\d+$$'
+      wud.link.changelog: 'https://github.com/koala73/worldmonitor/releases/tag/v$${major}.$${minor}.$${patch}'
+      wud.display.name: "World Monitor - Redis REST"
+      wud.display.icon: "mdi:earth"
+
+  # Everything the panels show is held here; it is a cache the relay and the
+  # seeder refill, so nothing in it needs a backup.
+  worldmonitor-valkey:
+    image: *valkey-version
+    container_name: worldmonitor-valkey
+    hostname: worldmonitor-valkey
+    ipc: private
+    restart: unless-stopped
+    # Own UID/GID, used by nothing else on the host (see vouchervault-valkey).
+    user: "63802:63802"
+    # 1 GB instead of upstream's 256 MB: at the cap the least recently used
+    # panels lose their data until the next seeder run. One snapshot every
+    # 6 hours at most (a clean stop still saves), to spare the omv NVMe.
+    command:
+      - valkey-server
+      - --requirepass
+      - "${WORLDMONITOR_REDIS_PASSWORD}"
+      - --maxmemory
+      - 1gb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --save
+      - "21600"
+      - "1"
+      - --loglevel
+      - warning
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1536M
+    environment:
+      # For the health check's valkey-cli only.
+      REDISCLI_AUTH: "${WORLDMONITOR_REDIS_PASSWORD}"
+    healthcheck:
+      test: '[ $$(valkey-cli ping) = ''PONG'' ]'
+      start_period: 10s
+      start_interval: 1s
+      timeout: 3s
+      interval: 30s
+      retries: 5
+    volumes:
+      - /opt/docker/worldmonitor/valkey-data:/data
+    networks:
+      - worldmonitor
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "1m"
+        max-file: "1"
+    labels:
+      wud.display.name: "World Monitor - Valkey"
+      wud.display.icon: "mdi:earth"
+      wud.watch: "true"
+      wud.tag.include: '^\d+\.\d+\.\d+\-alpine$$'
+      wud.link.changelog: 'https://github.com/valkey-io/valkey/releases/tag/$${major}.$${minor}.$${patch}'
+
+  # Fills the panels. Upstream's ~300 seed scripts are meant to run on the
+  # host with Node.js 24 from a source checkout, on a timer; the published
+  # images do not contain them and the host has no Node.js. This is the relay
+  # image (same Node.js, the scripts' npm packages already inside) running
+  # those scripts on a loop instead of the relay. Without it almost every
+  # panel is empty.
+  worldmonitor-seeder:
+    image: *worldmonitor-relay-version
+    container_name: worldmonitor-seeder
+    hostname: worldmonitor-seeder
+    ipc: private
+    restart: unless-stopped
+    init: true
+    user: "${DOCKER_PUID}:${DOCKER_PGID}"
+    entrypoint: ["/bin/sh", "/seeder.sh"]
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Background work: half the default CPU weight and at most two cores.
+    cpu_shares: 512
+    cpus: 2.0
+    mem_limit: 2G
+    environment:
+      TZ: "${TZ}"
+      WM_VERSION: *worldmonitor-release
+      # Pause between two runs (upstream suggests a run every 30 minutes).
+      SEED_PAUSE_SECONDS: "1800"
+      # Upper bound for one script, so a hung source cannot stall the run.
+      SEED_TIMEOUT: "600"
+      UPSTASH_REDIS_REST_URL: "http://worldmonitor-redis-rest:8079"
+      UPSTASH_REDIS_REST_TOKEN: "${WORLDMONITOR_REDIS_TOKEN}"
+      # Scripts that read the news digest take it from this install; their
+      # default is the project's cloud API.
+      API_BASE_URL: "http://worldmonitor:8080"
+      WORLDMONITOR_RELAY_KEY: "${WORLDMONITOR_RELAY_KEY}"
+      # The "insights" brief is written by the local model, see the note on
+      # the worldmonitor service for why it is this model.
+      OLLAMA_API_URL: "http://ollama:11434"
+      OLLAMA_MODEL: "gemma4:12b-32k"
+    configs:
+      - source: worldmonitor-seeder
+        target: /seeder.sh
+    depends_on:
+      worldmonitor-redis-rest:
+        condition: service_healthy
+    volumes:
+      # The release's source tree (~85 MB), downloaded once per release.
+      - /opt/docker/worldmonitor/seeder:/seed-src
+    # openwebui is joined only to reach ollama:11434.
+    networks:
+      - worldmonitor
+      - openwebui
+    logging: *default-logging
+    labels:
+      # Same image as the relay, which WUD already watches.
+      wud.watch: "false"
+
+# Shell source: every $ is doubled so Compose passes it through literally.
+configs:
+  worldmonitor-seeder:
+    content: |
+      #!/bin/sh
+      # Downloads the seed scripts of release WM_VERSION once, then runs them
+      # all on a loop. Only skipped and failed scripts are logged, plus one
+      # summary line per run.
+      set -u
+      set -o pipefail
+      src=/seed-src
+      tag="v$${WM_VERSION}"
+      if [ "$$(cat "$$src/.release" 2>/dev/null)" != "$$tag" ]; then
+        echo "[seeder] fetching the $$tag sources"
+        rm -rf "$$src/next" && mkdir -p "$$src/next" || exit 1
+        p="worldmonitor-$${WM_VERSION}"
+        if curl -fsSL --retry 3 "https://github.com/koala73/worldmonitor/archive/refs/tags/$$tag.tar.gz" \
+            | tar -xz -C "$$src/next" --strip-components=1 \
+                "$$p/scripts" "$$p/shared" "$$p/server" "$$p/api" "$$p/data" "$$p/src" "$$p/convex" "$$p/package.json"
+        then
+          rm -rf "$$src/app" && mv "$$src/next" "$$src/app" && echo "$$tag" > "$$src/.release"
+        else
+          echo "[seeder] download failed, trying again in 5 minutes"
+          sleep 300
+          exit 1
+        fi
+      fi
+      # The image already holds the scripts' npm packages: link, don't install.
+      ln -sfn /app/scripts/node_modules "$$src/app/scripts/node_modules"
+      ln -sfn /app/scripts/node_modules "$$src/app/node_modules"
+      # Generated at image build time, not part of the source tree.
+      cp /app/scripts/shared/inventory-facts.generated.json "$$src/app/scripts/shared/" 2>/dev/null
+      cd "$$src/app" || exit 1
+      while :; do
+        started=$$(date +%s)
+        sh scripts/run-seeders.sh 2>&1 | grep -v ' \.\.\. OK$$'
+        echo "[seeder] run took $$(( $$(date +%s) - started )) s, next one in $${SEED_PAUSE_SECONDS} s"
+        sleep "$${SEED_PAUSE_SECONDS}"
+      done
+
+networks:
+  worldmonitor:
+    name: worldmonitor
+    driver: bridge
+    external: false
+  traefik:
+    external: true
+  openwebui:
+    external: true
