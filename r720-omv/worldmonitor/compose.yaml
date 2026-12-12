@@ -316,6 +316,10 @@ services:
       - worldmonitor
       - openwebui
     logging: *default-logging
+    # The image's own check probes the relay's port, which nothing listens on
+    # here, so it would report this container unhealthy for ever.
+    healthcheck:
+      disable: true
     labels:
       # Same image as the relay, which WUD already watches.
       wud.watch: "false"
@@ -355,7 +359,8 @@ configs:
       cd "$$src/app" || exit 1
       while :; do
         started=$$(date +%s)
-        sh scripts/run-seeders.sh 2>&1 | grep -v ' \.\.\. OK$$'
+        # awk, not grep: it can flush per line, so the log is not minutes behind.
+        sh scripts/run-seeders.sh 2>&1 | awk '!/ \.\.\. OK$$/ { print; fflush() }'
         echo "[seeder] run took $$(( $$(date +%s) - started )) s, next one in $${SEED_PAUSE_SECONDS} s"
         sleep "$${SEED_PAUSE_SECONDS}"
       done
