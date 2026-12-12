@@ -191,8 +191,8 @@ services:
       - worldmonitor
     logging: *default-logging
     healthcheck:
-      # The root path answers without the token.
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8079/ >/dev/null 2>&1 || exit 1"]
+      # Every path needs the token (401 otherwise), so send the container's own.
+      test: ["CMD-SHELL", "wget -qO- --header \"Authorization: Bearer $$SRH_TOKEN\" http://127.0.0.1:8079/ >/dev/null 2>&1 || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
