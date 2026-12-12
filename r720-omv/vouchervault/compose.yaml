@@ -59,7 +59,8 @@ services:
       # Sign-in through Authelia (client "vouchervault", lan_one_factor:
       # password at home, key from outside). Accounts are found by e-mail
       # (both match Authelia's); OIDC_CREATE_USER off, so a mismatch is refused
-      # instead of making an empty duplicate. The password form stays.
+      # instead of making an empty duplicate. With OIDC on, the login page
+      # shows only the OIDC button; /admin still takes a password.
       OIDC_ENABLED: "true"
       OIDC_CREATE_USER: "False"
       OIDC_RP_CLIENT_ID: "vouchervault"
@@ -96,7 +97,26 @@ services:
       traefik.http.routers.vouchervault.tls.certresolver: "letsencrypt"
       traefik.http.routers.vouchervault.tls.domains[0].main: "${DOMAIN_NAME}"
       traefik.http.routers.vouchervault.tls.domains[0].sans: "*.${DOMAIN_NAME}"
-      traefik.http.routers.vouchervault.middlewares: "secHeaders@file,compress-text@docker"
+      # secHeaders' CSP with form-action widened to Authelia: the OIDC button is
+      # a form GET to /oidc/authenticate/ that 302s to id.*, and browsers apply
+      # form-action to that redirect, so with plain secHeaders it went nowhere.
+      # Listed first because the first middleware wins on response headers.
+      # Keep the baseline in sync with secHeaders in traefik_dynamic.yml.
+      traefik.http.middlewares.vouchervault-csp.headers.customresponseheaders.Content-Security-Policy: >-
+        default-src 'self' blob: data:;
+        script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:;
+        style-src 'self' 'unsafe-inline' blob: data:;
+        img-src 'self' blob: data: https:;
+        font-src 'self' blob: data:;
+        object-src 'none';
+        frame-ancestors 'self';
+        connect-src 'self' https: wss: blob:;
+        form-action 'self' https://id.${DOMAIN_NAME};
+        media-src 'self' blob: data:;
+        worker-src 'self' blob: data:;
+        child-src 'self' blob: data:;
+        frame-src 'self' blob: data:
+      traefik.http.routers.vouchervault.middlewares: "vouchervault-csp,secHeaders@file,compress-text@docker"
       traefik.http.services.vouchervault.loadbalancer.server.port: "8000"
       wud.watch: "true"
       wud.tag.include: '^\d+\.\d+\.\d+$$'
