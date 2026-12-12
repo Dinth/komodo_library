@@ -1,9 +1,12 @@
 x-versions:
-  # Follows :latest: Komodo auto_update redeploys it when a new build appears
-  # (stacks.toml), so WUD is off for it. A stateless checker, nothing to lose
-  # on an upgrade. silviof/docker-languagetool stopped at 6.6 (March 2025);
-  # erikvl87's image tracks every LanguageTool release.
-  languagetool: &languagetool-version "erikvl87/languagetool:latest"
+  # The stock image the local build starts from (pl-ngrams/Dockerfile adds the
+  # Polish n-gram rule). Pinned to 6.8 since 2026-12-12: the patched Polish
+  # class is 6.8's file plus the change, so a newer LanguageTool needs the
+  # patch re-made first (the Dockerfile says how). Until then this no longer
+  # follows :latest, and WUD cannot watch an image that exists only here.
+  # silviof/docker-languagetool stopped at 6.6 (March 2025); erikvl87's image
+  # tracks every LanguageTool release.
+  languagetool: &languagetool-version "erikvl87/languagetool:6.8-dockerupdate-1"
 
 x-logging: &default-logging
   driver: "json-file"
@@ -13,7 +16,16 @@ x-logging: &default-logging
 
 services:
   languagetool:
-    image: *languagetool-version
+    # Built here by compose (run_build in stacks.toml). pull_policy: never
+    # stops `compose pull` from looking for this image in a registry and
+    # aborting the deploy.
+    build:
+      context: ./pl-ngrams
+      dockerfile: Dockerfile
+      args:
+        LT_IMAGE: *languagetool-version
+    image: languagetool-pl-ngrams:latest
+    pull_policy: never
     container_name: languagetool
     hostname: languagetool
     ipc: private
@@ -30,7 +42,8 @@ services:
     mem_limit: 2G
     environment:
       # HTTPServerConfig fields as langtool_<name>; the n-gram data adds the
-      # confusable-words checks (their/there, loose/lose).
+      # confusable-words checks (their/there, loose/lose; for Polish, with
+      # the local build, może/morze, ze/że, tez/też).
       langtool_languageModel: "/ngrams"
       # The browser extension sends the same paragraph again after every pause
       # in typing: keep checked sentences (cacheSize) and reuse rule pipelines

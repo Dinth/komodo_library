@@ -999,9 +999,12 @@ LAN: http://10.10.1.13:8010"""
 tags = ["needs-improvement", "stacks"]
 [stack.config]
 server = "r720-omv"
-poll_for_updates = true
-# Image follows :latest (no point pinning a stateless checker).
-auto_update = true
+# The image is built by compose from r720-omv/languagetool/pl-ngrams (stock
+# LanguageTool 6.8 plus the Polish n-gram rule): build on every deploy, so a
+# change to the patch or the word list takes effect. Nothing to poll or
+# auto-update: the image exists only on r720 and its base is pinned.
+run_build = true
+build_extra_args = ["--pull"]
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/languagetool"
