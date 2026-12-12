@@ -1,6 +1,6 @@
 x-versions:
   socket-proxy: &socket-proxy-version "wollomatic/socket-proxy:1.14.0"
-  backrest: &backrest-version "garethgeorge/backrest:v1.14.1-alpine"
+  backrest: &backrest-version "garethgeorge/backrest:v1.15.1-alpine"
 
 x-logging: &default-logging
   driver: "json-file"
@@ -110,7 +110,8 @@ services:
       SIGNAL_PHONE_NUMBER: "${SIGNAL_PHONE_NUMBER}"
       SIGNAL_TECH_ID: "${SIGNAL_TECH_ID}"
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:9898/"]
+      # /healthz (since 1.15.0) answers without a login.
+      test: ["CMD", "wget", "-qO-", "http://localhost:9898/healthz"]
       interval: 30s
       timeout: 10s
       retries: 3
