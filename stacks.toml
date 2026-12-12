@@ -1175,10 +1175,10 @@ TZ=[[TZ]]
 [[stack]]
 name = "n8n"
 description = """
-Workflow automation + n8n MCP.
+Workflow automation, with n8n's built-in MCP.
 https://auto.${DOMAIN_NAME}
 LAN: http://10.10.1.13:5678
-MCP: http://10.10.1.13:5138"""
+MCP: http://10.10.1.13:5678/mcp-server/http"""
 tags = [
   "stacks",
   "needs-improvement",
@@ -1187,11 +1187,10 @@ tags = [
 [stack.config]
 server = "r720-omv"
 poll_for_updates = true
-auto_update = true
-# Only n8n-mcp follows :latest. n8n is version-pinned and the postgres -alpine
-# tag is rebuilt in place, so skip both explicitly rather than let a rebuild
-# bounce n8n or its database.
-auto_update_skip_services = ["n8n", "n8n-postgres"]
+# Off since the n8n-mcp side container went (2026-12-12): it was the only
+# service auto-update was allowed to touch. n8n is version-pinned and the
+# postgres -alpine tag is rebuilt in place; WUD reports both.
+auto_update = false
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/n8n"
@@ -1201,8 +1200,6 @@ N8N_DB_PASS=[[N8N_DB_PASS]]
 DOCKER_PUID=[[DOCKER_PUID]]
 DOCKER_PGID=[[DOCKER_PGID]]
 DOMAIN_NAME=[[DOMAIN_NAME]]
-N8N_MCP_API_KEY=[[N8N_MCP_API_KEY]]
-N8N_MCP_AUTH_TOKEN=[[N8N_MCP_AUTH_TOKEN]]
 """
 
 ##
