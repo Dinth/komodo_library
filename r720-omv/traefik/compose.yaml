@@ -1,6 +1,6 @@
 x-versions:
   socket-proxy: &socket-proxy-version "wollomatic/socket-proxy:1.14.0"
-  traefik: &traefik-version "traefik:v3.8.0"
+  traefik: &traefik-version "traefik:v3.8.2"
 
 x-logging: &default-logging
   driver: "json-file"
