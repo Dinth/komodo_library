@@ -1,7 +1,12 @@
 x-versions:
   # Base image the local patched image is built FROM (see Dockerfile).
   # Releases: https://github.com/Bleala/Vdirsyncer-DOCKERIZED/releases
-  # Bump this + redeploy (rebuild) to update; the Location-header patch re-applies.
+  # To update, change the version in THREE places and redeploy: here, the
+  # `image:` tag of the service (vdirsyncer-patched:<version>-pN) and its
+  # `wud.image.name` label. Changing only this line does nothing: the old local
+  # image tag still exists, so it is reused without a rebuild, and WUD keeps
+  # comparing against the old version. A new image tag forces the build, where
+  # the patches re-apply (or fail loudly).
   vdirsyncer-base: &vdirsyncer-base "bleala/vdirsyncer:2.7.1"
 
 x-logging: &default-logging
