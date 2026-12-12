@@ -1244,7 +1244,8 @@ run_directory = "r720-omv/netbootxyz"
 environment = """
 TZ=[[TZ]]
 DOCKER_PUID=[[DOCKER_PUID]]
-DOCKER_PGID=[[DOCKER_PGID]]DOMAIN_NAME=[[DOMAIN_NAME]]
+DOCKER_PGID=[[DOCKER_PGID]]
+DOMAIN_NAME=[[DOMAIN_NAME]]
 """
 
 ##
