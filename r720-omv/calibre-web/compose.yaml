@@ -1,5 +1,5 @@
 x-versions:
-  calibre-web: &calibre-web-version "linuxserver/calibre-web:0.6.27"
+  calibre-web: &calibre-web-version "linuxserver/calibre-web:0.6.28"
 
 x-logging: &default-logging
   driver: "json-file"
@@ -66,9 +66,14 @@ services:
       traefik.http.routers.calibre-web.tls.certresolver: "letsencrypt"
       traefik.http.routers.calibre-web.tls.domains[0].main: "${DOMAIN_NAME}"
       traefik.http.routers.calibre-web.tls.domains[0].sans: "*.${DOMAIN_NAME}"
-      traefik.http.routers.calibre-web.middlewares: "secHeaders@file,calibre-web-scheme,compress-text@docker"
-      # Kobo sync builds its URLs from X-Scheme; without it the Kobo gets http:// links that 301
-      traefik.http.middlewares.calibre-web-scheme.headers.customrequestheaders.X-Scheme: "https"
+      traefik.http.routers.calibre-web.middlewares: "secHeaders@file,compress-text@docker"
+      # No X-Scheme middleware: since 0.6.28 Calibre-Web reads the scheme
+      # from Traefik's own X-Forwarded-Proto, so Kobo sync gets https://.
+      # X-Forwarded-For is trusted from Traefik via the admin setting
+      # "Reverse Proxy Trusted IPs" (app.db):
+      #   127.0.0.1,::1,10.55.0.0/16,::ffff:10.55.0.0/112
+      # The mapped form is needed: the server listens on [::], so
+      # Traefik's address arrives as ::ffff:10.55.x.x.
       traefik.http.services.calibre-web.loadbalancer.server.port: "8083"
       wud.watch: "true"
       wud.tag.include: '^v?[0-4]\.\d+\.\d+$$'
