@@ -1,15 +1,13 @@
 # World Monitor: live world map of news, conflicts, military flights, ships,
 # markets and climate, with AI briefs written by the local Ollama.
 # https://world.${DOMAIN_NAME} (behind Authelia: the app has no sign-in of its
-# own on a self-hosted install).
+# own on a self-hosted install), except /api/ from LAN and Tailscale, see the
+# worldmonitor-api router.
 #
-# The release number appears SIX times below (three images, the seeder's
-# source download, and the local image's tag and WUD name) and all of them
-# change together: the seed scripts must come from the same release as the
-# images.
+# The release number appears FOUR times below (three images + the seeder's
+# source download) and all four change together: the seed scripts must come
+# from the same release as the images.
 x-versions:
-  # Base of the local image built from ./Dockerfile (see the worldmonitor
-  # service).
   worldmonitor: &worldmonitor-version "ghcr.io/koala73/worldmonitor-selfhosted:2.11.11"
   worldmonitor-relay: &worldmonitor-relay-version "ghcr.io/koala73/worldmonitor-ais-relay:2.11.11"
   worldmonitor-redis-rest: &worldmonitor-redis-rest-version "ghcr.io/koala73/worldmonitor-redis-rest:2.11.11"
@@ -24,21 +22,7 @@ x-logging: &default-logging
 
 services:
   worldmonitor:
-    # Locally built: the published image plus one script that makes the
-    # dashboard's credential-less /api/ reads carry the Authelia cookie
-    # (without it Authelia answers them 401 or with a sign-in redirect, which
-    # leaves most panels and map layers empty) and takes the country boundary
-    # overrides from the image instead of the project's CDN. See Dockerfile
-    # and wm-fetch-fixes.js.
-    build:
-      context: .
-      args:
-        BASE_IMAGE: *worldmonitor-version
-    # Bump the -pN suffix whenever the Dockerfile or the script changes: an
-    # edit there alone does not change this file, so Komodo would reuse the
-    # cached image. A new tag forces a fresh build.
-    image: worldmonitor-patched:2.11.11-p2
-    pull_policy: never
+    image: *worldmonitor-version
     container_name: worldmonitor
     hostname: worldmonitor
     ipc: private
@@ -125,11 +109,31 @@ services:
         child-src 'self' blob: data:;
         frame-src 'self' blob: data: https://www.youtube.com https://www.youtube-nocookie.com https://webcams.windy.com
       traefik.http.routers.worldmonitor.middlewares: "worldmonitor-csp,secHeaders@file,authelia-auth@docker"
+      # /api/ from LAN and Tailscale skips Authelia. The dashboard calls its
+      # own API for the public data (bootstrap, oref-alerts, news digest,
+      # weather...) with credentials "omit", built for an anonymous CDN, so
+      # those requests never carry the Authelia cookie: Authelia answered 401
+      # or a sign-in redirect and most panels and map layers stayed empty.
+      # The ranges are Authelia's own "local" and "tailscale" networks.
+      # Traefik trusts no forwarded headers, so ClientIP is the TCP peer and
+      # traffic through Cloudflare (edge IPs) never matches: remote clients
+      # still get the Authelia router above. The page and every other path
+      # stay behind the sign-in. baseHeaders, not secHeaders: no page CSP on
+      # API answers, so the app's own sandbox CSP on /api/rss-proxy stays.
+      traefik.http.routers.worldmonitor-api.rule: >-
+        Host(`world.${DOMAIN_NAME}`) && PathPrefix(`/api/`) &&
+        (ClientIP(`10.10.10.0/24`) || ClientIP(`10.40.0.0/24`) ||
+        ClientIP(`100.64.0.0/10`) || ClientIP(`10.10.0.1/32`))
+      traefik.http.routers.worldmonitor-api.priority: "100"
+      traefik.http.routers.worldmonitor-api.entrypoints: "websecure"
+      traefik.http.routers.worldmonitor-api.tls: "true"
+      traefik.http.routers.worldmonitor-api.tls.certresolver: "letsencrypt"
+      traefik.http.routers.worldmonitor-api.tls.domains[0].main: "${DOMAIN_NAME}"
+      traefik.http.routers.worldmonitor-api.tls.domains[0].sans: "*.${DOMAIN_NAME}"
+      traefik.http.routers.worldmonitor-api.middlewares: "baseHeaders@file"
+      traefik.http.routers.worldmonitor-api.service: "worldmonitor"
       traefik.http.services.worldmonitor.loadbalancer.server.port: "8080"
       wud.watch: "true"
-      # The running image is the local build; watch the release it is
-      # built from.
-      wud.image.name: "ghcr.io/koala73/worldmonitor-selfhosted:2.11.11"
       wud.tag.include: '^\d+\.\d+\.\d+$$'
       wud.link.changelog: 'https://github.com/koala73/worldmonitor/releases/tag/v$${major}.$${minor}.$${patch}'
       wud.display.name: "World Monitor"
