@@ -1643,8 +1643,10 @@ https://shitter.${DOMAIN_NAME}"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
-# No auto_update: shitter is digest-pinned (WUD reports new digests) and
-# valkey is version-pinned.
+# shitter follows :latest (no releases or tags upstream); valkey is
+# version-pinned, so only shitter is ever auto-updated.
+poll_for_updates = true
+auto_update = true
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/shitter"

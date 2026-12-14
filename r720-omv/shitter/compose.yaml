@@ -1,8 +1,10 @@
 x-versions:
   # Docker Hub has only :latest and :dev (no version or date tags; the
-  # Codeberg repo has no git tags either), so :latest is pinned by digest and
-  # WUD watches the digest. Bump by replacing the digest.
-  shitter: &shitter-version "docker.io/mv12star/shitter:latest@sha256:6ce3916aa17349112086b13a898b9b48b2dc8580663f522642e4ffe5826d5dd8"
+  # Codeberg repo has no git tags or releases either), so shitter follows
+  # :latest and the Komodo stack has auto_update on (stacks.toml): Global
+  # Auto Update redeploys only the service whose image changed. WUD ignores
+  # it. Valkey stays version-pinned and WUD-watched.
+  shitter: &shitter-version "docker.io/mv12star/shitter:latest"
   valkey: &valkey-version "docker.io/valkey/valkey:9.2.2-alpine"
 
 x-logging: &default-logging
@@ -111,13 +113,10 @@ services:
       # the traefik network at http://shitter:8080, bypassing Authelia.
       traefik.http.routers.shitter.middlewares: "secHeaders@file,authelia-auth@docker"
       traefik.http.services.shitter.loadbalancer.server.port: "8080"
-      wud.watch: "true"
-      wud.tag.include: '^latest$$'
-      wud.watch.digest: "true"
+      # Komodo auto_update keeps :latest current (see x-versions).
+      wud.watch: "false"
       wud.display.name: "Shitter"
       wud.display.icon: "sh:nitter"
-      # Digest-watched :latest with no releases or tags: link the commit log.
-      wud.link.changelog: 'https://codeberg.org/shitter/shitter/commits/branch/master'
 
 networks:
   shitter:
