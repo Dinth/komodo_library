@@ -3,10 +3,13 @@
 # https://world.${DOMAIN_NAME} (behind Authelia: the app has no sign-in of its
 # own on a self-hosted install).
 #
-# The release number appears FOUR times below (three images + the seeder's
-# source download) and all four change together: the seed scripts must come
-# from the same release as the images.
+# The release number appears SIX times below (three images, the seeder's
+# source download, and the local image's tag and WUD name) and all of them
+# change together: the seed scripts must come from the same release as the
+# images.
 x-versions:
+  # Base of the local image built from ./Dockerfile (see the worldmonitor
+  # service).
   worldmonitor: &worldmonitor-version "ghcr.io/koala73/worldmonitor-selfhosted:2.11.11"
   worldmonitor-relay: &worldmonitor-relay-version "ghcr.io/koala73/worldmonitor-ais-relay:2.11.11"
   worldmonitor-redis-rest: &worldmonitor-redis-rest-version "ghcr.io/koala73/worldmonitor-redis-rest:2.11.11"
@@ -21,7 +24,20 @@ x-logging: &default-logging
 
 services:
   worldmonitor:
-    image: *worldmonitor-version
+    # Locally built: the published image plus one script that makes the
+    # dashboard's credential-less /api/ reads carry the Authelia cookie.
+    # Without it Authelia answers them 401 or with a sign-in redirect, which
+    # leaves most panels and map layers empty (see Dockerfile and
+    # wm-same-origin-credentials.js).
+    build:
+      context: .
+      args:
+        BASE_IMAGE: *worldmonitor-version
+    # Bump the -pN suffix whenever the Dockerfile or the script changes: an
+    # edit there alone does not change this file, so Komodo would reuse the
+    # cached image. A new tag forces a fresh build.
+    image: worldmonitor-patched:2.11.11-p1
+    pull_policy: never
     container_name: worldmonitor
     hostname: worldmonitor
     ipc: private
@@ -110,6 +126,9 @@ services:
       traefik.http.routers.worldmonitor.middlewares: "worldmonitor-csp,secHeaders@file,authelia-auth@docker"
       traefik.http.services.worldmonitor.loadbalancer.server.port: "8080"
       wud.watch: "true"
+      # The running image is the local build; watch the release it is
+      # built from.
+      wud.image.name: "ghcr.io/koala73/worldmonitor-selfhosted:2.11.11"
       wud.tag.include: '^\d+\.\d+\.\d+$$'
       wud.link.changelog: 'https://github.com/koala73/worldmonitor/releases/tag/v$${major}.$${minor}.$${patch}'
       wud.display.name: "World Monitor"
