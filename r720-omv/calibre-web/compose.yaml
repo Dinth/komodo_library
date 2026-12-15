@@ -36,10 +36,11 @@ services:
     mem_limit: 1G
     environment:
       TZ: "${TZ}"
-      DOCKER_MODS: "linuxserver/mods:universal-calibre|linuxserver/mods:universal-package-install"
+      # universal-calibre provides ebook-convert/calibredb (conversion, embedded
+      # metadata). libmagic needs no mod: the image ships libmagic1t64.
+      DOCKER_MODS: "linuxserver/mods:universal-calibre"
       PUID: "${MEDIA_PUID}"
       PGID: "${MEDIA_PGID}"
-      INSTALL_PACKAGES: "libmagic1"
     ports:
       - 8083:8083/tcp
     volumes:
