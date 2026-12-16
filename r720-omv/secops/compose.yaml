@@ -79,8 +79,9 @@ services:
     ipc: private
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]
+    # The image runs as www-data (uid 33) from PID 1, so added capabilities
+    # would never be effective; the bind mounts are already owned by 33.
     cap_drop: [ALL]
-    cap_add: [CHOWN, SETGID, SETUID, DAC_OVERRIDE, FOWNER]
     mem_limit: 4G
     cpus: 2.0
     # No ports: since misp-docker split nginx out (2026-07), misp-core only
@@ -142,7 +143,7 @@ services:
       autoheal: "true"
       wud.watch: "true"
       wud.tag.include: '^v\d+\.\d+\.\d+$$'
-      wud.link.changelog: "https://github.com/MISP/MISP/releases/tag/$${major}.$${minor}.$${patch}"
+      wud.link.changelog: "https://github.com/MISP/MISP/releases/tag/v$${major}.$${minor}.$${patch}"
       wud.display.name: "MISP Core"
       wud.display.icon: "sh:misp"
   # Web front for misp-core (upstream split it out in 2026-07). Serves the
@@ -186,7 +187,7 @@ services:
       autoheal: "true"
       wud.watch: "true"
       wud.tag.include: '^v\d+\.\d+\.\d+$$'
-      wud.link.changelog: "https://github.com/MISP/MISP/releases/tag/$${major}.$${minor}.$${patch}"
+      wud.link.changelog: "https://github.com/MISP/MISP/releases/tag/v$${major}.$${minor}.$${patch}"
       wud.display.name: "MISP Web"
       wud.display.icon: "sh:misp"
   misp-modules:
@@ -209,7 +210,7 @@ services:
       autoheal: "true"
       wud.watch: "true"
       wud.tag.include: '^v\d+\.\d+\.\d+$$'
-      wud.link.changelog: "https://github.com/MISP/misp-modules/releases/tag/$${major}.$${minor}.$${patch}"
+      wud.link.changelog: "https://github.com/MISP/misp-modules/releases/tag/v$${major}.$${minor}.$${patch}"
       wud.display.name: "MISP Modules"
   misp-valkey:
     image: *misp-valkey-version
