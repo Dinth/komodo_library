@@ -176,11 +176,12 @@ webhook_enabled = false
 # before it has already been adopted (and the failed one keeps its old tag).
 #
 # The compose-built helpers (fireflyiii-signal-shim, frigate-signal-feedback,
-# ha-bluetooth-exporter) have no Komodo Build. Their stacks set run_build with
-# --pull (stacks.toml), so deploying just that one service rebuilds it on a
-# fresh python:3.13-slim and recreates it only if the image changed. The
-# zeroclaw image is left out on purpose: a ~40 min cargo build whose tag
-# encodes its patch set, rebuilt when that tag is bumped.
+# ha-bluetooth-exporter) and secops' spiderfoot and recon have no Komodo
+# Build. Their stacks set run_build with --pull (stacks.toml), so deploying
+# just those services rebuilds them on a fresh base image and recreates them
+# only if the image changed. Recreating recon ends any scan still running
+# in it at that hour. The zeroclaw image is left out on purpose: a ~40 min
+# cargo build whose tag encodes its patch set, rebuilt when that tag is bumped.
 [[procedure]]
 name = "rebuild-local-images"
 tags = ["builds"]
@@ -240,6 +241,7 @@ executions = [
   { execution.type = "DeployStack", execution.params.stack = "fireflyiii", execution.params.services = ["fireflyiii-signal-shim"] },
   { execution.type = "DeployStack", execution.params.stack = "frigate", execution.params.services = ["frigate-signal-feedback"] },
   { execution.type = "DeployStack", execution.params.stack = "grafana-prometheus", execution.params.services = ["ha-bluetooth-exporter"] },
+  { execution.type = "DeployStack", execution.params.stack = "secops", execution.params.services = ["spiderfoot", "recon"] },
 ]
 
 [[procedure.config.stage]]

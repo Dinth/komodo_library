@@ -1594,13 +1594,19 @@ SEARXNG_BRAVE_API_KEY=[[SEARXNG_BRAVE_API_KEY]]
 name = "secops"
 description = """
 Security tooling: SpiderFoot OSINT, MISP threat intel, mitmproxy, recon toolbox.
-SpiderFoot: https://spiderfoot.<DOMAIN_NAME> (Authelia, LAN only)
+SpiderFoot: https://spiderfoot.${DOMAIN_NAME} (Authelia, LAN only)
 MISP: http://10.10.1.13:8081
 mitmproxy: proxy 10.10.1.13:8084 / web UI http://10.10.1.13:8184
 recon: no UI, `docker exec recon <tool>` (subfinder, dnsx, naabu, httpx, tlsx, katana, nuclei-recon)"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
+# spiderfoot (python:3.12-slim) and recon (debian:13-slim) are built by
+# compose. Build on every deploy with a fresh base pull; rebuild-local-images
+# (builds.toml) deploys just those two services weekly so base-image fixes
+# land unattended. Their -pN tags only move when a Dockerfile changes.
+run_build = true
+build_extra_args = ["--pull"]
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/secops"
