@@ -1,6 +1,6 @@
 x-versions:
-  grafana: &grafana-version "grafana/grafana:13.3.3"
-  prometheus: &prometheus-version "prom/prometheus:v3.16.0"
+  grafana: &grafana-version "grafana/grafana:13.4.0"
+  prometheus: &prometheus-version "prom/prometheus:v3.17.0"
   node-exporter: &node-exporter-version "prom/node-exporter:v1.13.1"
   cadvisor: &cadvisor-version "gcr.io/cadvisor/cadvisor:v0.55.1"
   # 4.9.0 renamed metrics to DCGM 4.7 names (+unit changes); 4.10.0 renamed PCIE_{RX,TX}_BYTES -> *_PER_SECOND;
@@ -162,10 +162,14 @@ services:
       - '--web.console.libraries=/usr/share/prometheus/console_libraries'
       - '--web.console.templates=/usr/share/prometheus/consoles'
       # No --web.enable-lifecycle: 9090 is published LAN-wide and the endpoint
-      # is unauthenticated (/-/quit, /-/reload). Config reload = container restart.
+      # is unauthenticated (/-/quit, /-/reload). Instead Prometheus rereads
+      # prometheus.yml by itself when its content changes (checked every 30 s,
+      # no restart, no scrape gap). A broken edit is rejected and the running
+      # config stays; Grafana alert PrometheusConfigReloadFailed reports it.
+      - '--config.auto-reload'
       - '--web.enable-otlp-receiver'
       - '--web.enable-remote-write-receiver'
-      # integral() (kWh from watt gauges) — experimental in 3.16
+      # integral() (kWh from watt gauges) — still experimental in 3.17
       - '--enable-feature=promql-experimental-functions'
     environment:
       TZ: "${TZ}"
@@ -182,7 +186,10 @@ services:
       - traefik
     volumes:
       # No rule files: every alert rule is Grafana-managed (provisioning/alerting).
-      - /opt/docker/grafana-prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # A directory, not the single file: a single-file bind mount pins the
+      # file's inode, so an editor or `sed -i` that saves by writing a new file
+      # would leave the container on the old copy and auto-reload never sees it.
+      - /opt/docker/grafana-prometheus/prometheus_config:/etc/prometheus:ro
       - /opt/docker/grafana-prometheus/prometheus_storage:/prometheus
     # WAL replay can take minutes; a pass ends this at once.
     healthcheck:
