@@ -13,7 +13,7 @@
 # BASE_IMAGE is pinned in compose.yaml (x-versions) and passed as a build arg,
 # which is the source of truth; the default below only covers a bare `docker
 # build` and should be kept in sync.
-ARG BASE_IMAGE="debian:13.7-slim"
+ARG BASE_IMAGE="debian:13.8-slim"
 
 FROM ${BASE_IMAGE} AS fetch
 RUN apt-get update \
@@ -30,11 +30,11 @@ RUN set -eu; \
     }; \
     fetch nuclei    3.11.1 ea63d4ae232808cd7c6bc00d0142428e231fab59dae01042246097d195835ab6; \
     fetch subfinder 2.17.0 a39c3e5c7a26ef3c430915c4d6cbf7716a00f26769a75e9405aba796142eba37; \
-    fetch naabu     2.7.0  0cc77c0ca32d2f519ffbaa7665bb0e7c88c40753ab22f03551d453a1a823e9f0; \
-    fetch httpx     1.12.0 9d8439e8b6c9aa7d1e2314817a392e00d5178da3af5652f7475f88868f418f76; \
+    fetch naabu     2.8.0  6b93fd5d512fc571398cc1c3aae47afcd8573741a4cb9245ff6b30e88700b2e7; \
+    fetch httpx     1.13.1 04c90929d8b20afec1ba859036beb86277cefa91e48adeff770137c9b37a9866; \
     fetch dnsx      1.3.1  438b964653056dd51dcfe614b1a16f8bced3cc48a1d27bc07cc6fdf2ef2a9533; \
-    fetch tlsx      1.4.0  05628cec246e292e2f9afc6e7bc5de95aaa0fbe78fd556d5ad220b9f4702d364; \
-    fetch katana    1.8.0  cb027ae99d0757061b70c07a15c7a80f62c5a535ab52c4a329f80c4b0a7309d2; \
+    fetch tlsx      1.5.0  9458e2066d311f9d96973a6a103922fe2529ee98f1061eff464917f6f22809d4; \
+    fetch katana    1.9.0  143281b738bfc745469447930529c085ac84122cf5c94ed25ed54542f1a8f59f; \
     fetch alterx    0.1.0  ffae5b25138cb27b58900b9b5849e02d0390385fce404252d32e469f2a0e97ac
 
 FROM ${BASE_IMAGE}

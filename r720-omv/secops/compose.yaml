@@ -1,15 +1,17 @@
 x-versions:
-  spiderfoot-version: &spiderfoot-version saidsef/spiderfoot:v4.0
-  misp-core-version: &misp-core-version ghcr.io/misp/misp-docker/misp-core:v2.5.54
+  # Base image the local SpiderFoot build runs on (see spiderfoot/Dockerfile,
+  # which also pins the upstream commit).
+  spiderfoot-base: &spiderfoot-base "python:3.12.16-slim-trixie"
+  misp-core-version: &misp-core-version ghcr.io/misp/misp-docker/misp-core:v3.0.0
   # Same tag as misp-core: the nginx image ships that release's webroot.
-  misp-nginx-version: &misp-nginx-version ghcr.io/misp/misp-docker/misp-nginx:v2.5.54
+  misp-nginx-version: &misp-nginx-version ghcr.io/misp/misp-docker/misp-nginx:v3.0.0
   misp-modules-version: &misp-modules-version ghcr.io/misp/misp-docker/misp-modules:v3.1.7
   misp-mariadb-version: &misp-mariadb-version mariadb:12.3.4
   misp-valkey-version: &misp-valkey-version docker.io/valkey/valkey:9.2.2-alpine
-  mitmproxy-version: &mitmproxy-version mitmproxy/mitmproxy:12.3.1
+  mitmproxy-version: &mitmproxy-version mitmproxy/mitmproxy:12.3.2
   # Base image the local recon toolbox is built FROM (see recon/Dockerfile,
   # which also pins the tool versions and their checksums).
-  recon-base: &recon-base "debian:13.7-slim"
+  recon-base: &recon-base "debian:13.8-slim"
 
 x-logging: &default-logging
   driver: "json-file"
@@ -19,16 +21,27 @@ x-logging: &default-logging
 
 services:
 
+  # Built locally from upstream source (spiderfoot/Dockerfile): the last
+  # release image ran an end-of-life Alpine 3.13 / Python 3.8.
   spiderfoot:
-    image: *spiderfoot-version
+    build:
+      context: ./spiderfoot
+      args:
+        BASE_IMAGE: *spiderfoot-base
+    # Bump the -pN suffix whenever spiderfoot/Dockerfile changes, so Komodo
+    # rebuilds instead of reusing the cached image.
+    image: secops-spiderfoot:p1
+    pull_policy: never
     container_name: spiderfoot
     ipc: private
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]
+    # Runs as the data folder's owner, so it needs no capabilities. Writes
+    # only to /var/lib/spiderfoot (tested read-only, 2026-12-16).
     cap_drop: [ALL]
-    cap_add:
-      - CHOWN
-      - DAC_OVERRIDE
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
     user: "${DOCKER_PUID}:${DOCKER_PGID}"
     mem_limit: 2G
     # No published port: SpiderFoot has no login of its own, so it is served
@@ -37,9 +50,9 @@ services:
       - /opt/docker/secops/spiderfoot:/var/lib/spiderfoot
       - /etc/localtime:/etc/localtime:ro
     healthcheck:
-      # 127.0.0.1, not localhost: busybox wget tries ::1 first and SpiderFoot
-      # only listens on IPv4, so "localhost" is always connection refused.
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5001"]
+      # 127.0.0.1, not localhost: SpiderFoot only listens on IPv4. The image
+      # has no wget/curl, so Python does the request.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001', timeout=8)"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -57,11 +70,8 @@ services:
       traefik.http.routers.spiderfoot.tls.domains[0].sans: "*.${DOMAIN_NAME}"
       traefik.http.routers.spiderfoot.middlewares: "secHeaders@file,authelia-auth@docker,lan-only@file"
       traefik.http.services.spiderfoot.loadbalancer.server.port: "5001"
-      wud.watch: "true"
-      wud.tag.include: '^v\d+\.\d+$$'
-      wud.display.name: "SpiderFoot"
-      wud.display.icon: "sh:spiderfoot"
-      wud.link.changelog: "https://github.com/smicallef/spiderfoot/releases/tag/v$${major}.$${minor}"
+      # Locally built tag, nothing for WUD to compare against.
+      wud.watch: "false"
 
   misp-core:
     image: *misp-core-version
@@ -79,6 +89,9 @@ services:
     # actually reads in /entrypoint.sh - anything else is silently ignored.
     environment:
       - ADMIN_PASSWORD=${SECOPS_MISP_ADMIN_PASSWORD}
+      # Without this the entrypoint prints the admin password (and any admin
+      # key it sets) in clear at every start, and Alloy ships it to Loki.
+      - DISABLE_PRINTING_PLAINTEXT_CREDENTIALS=true
       - BASE_URL=http://10.10.1.13:8081
       # FPM on TCP :9002 (and status on :9003) for misp-nginx; the default is
       # a unix socket, which the separate nginx container can't reach.
@@ -331,7 +344,7 @@ services:
     # Bump the -pN suffix whenever recon/Dockerfile or recon/nuclei-recon.yaml
     # changes: a change there doesn't alter the compose, so Komodo would reuse
     # the cached image and never rebuild.
-    image: secops-recon:p1
+    image: secops-recon:p2
     pull_policy: never
     container_name: recon
     # tini as PID 1 reaps whatever `docker exec` leaves behind.
