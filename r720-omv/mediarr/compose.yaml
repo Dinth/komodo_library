@@ -34,7 +34,9 @@ services:
       - mediarr
     ports:
       - 9696:9696/tcp # Prowlarr
-      - 8191:8191/tcp # Flaresolverr
+      # Flaresolverr. Also PriceBuddy's "FlareSolverr" scraper provider (set
+      # in its DB, not in git) calls this host port; keep it published.
+      - 8191:8191/tcp
       - 8008:8008/tcp # Qbittorrent
       - 5030:5030/tcp # slskd web UI
     environment:
