@@ -1,9 +1,9 @@
 x-versions:
-  pricebuddy: &pricebuddy-version "jez500/pricebuddy:v1.1.2"
+  pricebuddy: &pricebuddy-version "jez500/pricebuddy:v1.1.5"
   # Official image: linuxserver/mariadb stops at 11.8. 12.3 is the current LTS
   # (EOL June 2029); MARIADB_AUTO_UPGRADE below runs mariadb-upgrade itself.
   mariadb: &mariadb-version "mariadb:12.3.4"
-  scraper: &scraper-version "jez500/seleniumbase-scrapper:v1.0"
+  scraper: &scraper-version "jez500/seleniumbase-scrapper:v1.0.1"
 
 x-logging: &default-logging
   driver: "json-file"
@@ -14,11 +14,17 @@ x-logging: &default-logging
 services:
   pricebuddy:
     image: *pricebuddy-version
-    # TEMPORARY start-time patches to the laravel/ai Ollama gateway, applied
-    # before the stock entrypoint. Both are idempotent; on an anchor miss each
-    # logs a WARNING and that patch is skipped. Setting entrypoint clears the
-    # image CMD, hence the explicit /start-app.sh. Revert: delete this block
-    # (and the two /opt/pricebuddy-patches mounts).
+    # Start-time patches, applied before the stock entrypoint. All are
+    # idempotent; on an anchor miss each logs and that patch is skipped.
+    # Setting entrypoint clears the image CMD, hence the explicit
+    # /start-app.sh. The two laravel/ai ones are TEMPORARY; revert them by
+    # deleting their lines (and the two /opt/pricebuddy-patches mounts).
+    # Anchors re-checked against laravel/ai 1.6.0 (PriceBuddy 1.1.5), which
+    # still sends `format` with `tools`.
+    # - printenv: the image's start-app.sh runs a bare `printenv` on every
+    #   start, which put APP_KEY, DB_PASSWORD and APP_USER_PASSWORD into
+    #   docker logs and so into Loki. That line is replaced with a no-op.
+    #   Keep this for as long as upstream's start-app.sh prints the env.
     # - think: the gateway never sends `think`, and providerOptions are merged
     #   into `options` rather than the top level, so not even config can switch
     #   gemma4 reasoning off; every AI call reasons first. Adds
@@ -36,6 +42,14 @@ services:
       - /bin/sh
       - -c
       - |
+        if grep -q '^[[:space:]]*printenv' /start-app.sh; then
+          sed -i 's/^[[:space:]]*printenv.*$$/: # printenv removed by compose.yaml/' /start-app.sh
+          echo "printenv patch: patched"
+        elif grep -qF 'printenv removed by compose.yaml' /start-app.sh; then
+          echo "printenv patch: already patched"
+        else
+          echo "printenv patch: start-app.sh no longer runs printenv"
+        fi
         f=/app/vendor/laravel/ai/src/Gateway/Ollama/Concerns/BuildsTextRequests.php
         if grep -qF "'think' => false," "$$f"; then
           echo "think patch: already patched"
@@ -241,7 +255,9 @@ services:
     image: *scraper-version
     container_name: pricebuddy-scraper
     hostname: pricebuddy-scraper
-    init: true
+    # No init: true. Since v1.0.1 the image's own ENTRYPOINT is tini, which
+    # reaps the orphaned Chrome children; Docker's init on top would only make
+    # that tini warn that it is not PID 1.
     ipc: private
     # Chrome puts renderer shared memory in /dev/shm, and Docker defaults that
     # to 64MB. Exhausting it kills tabs rather than raising an error, which
@@ -277,14 +293,15 @@ services:
     labels:
       autoheal: "true"
       wud.watch: "true"
-      # This image only ever tags two-part versions (v1.0), so the old
-      # three-part '^v?\d+\.\d+\.\d+$' matched nothing at all.
-      wud.tag.include: '^v\d+\.\d+$$'
+      # Tags come in both forms (v1.0, v1.0.1). The two-part-only regex used
+      # here until 2026-12-17 hid v1.0.1 (2026-09-25) from WUD for months.
+      wud.tag.include: '^v\d+\.\d+(\.\d+)?$$'
       # jez500/seleniumbase-scrapper is an API-compatible reimplementation of
       # amerkurev/scrapper, not a rebuild of it — the old template pointed at
       # upstream's releases, which have nothing to do with this image's tags.
-      # jez500's repo cuts tags but publishes no releases, hence /tree/.
-      wud.link.changelog: 'https://github.com/jez500/seleniumbase-scrapper/tree/v$${major}.$${minor}'
+      # jez500's repo cuts tags but publishes no releases, hence the commit
+      # log up to the tag (three-part, the form its tags take now).
+      wud.link.changelog: 'https://github.com/jez500/seleniumbase-scrapper/commits/v$${major}.$${minor}.$${patch}'
       wud.display.name: 'Pricebuddy Scrapper'
       wud.display.icon: 'sh:pricebuddy'
 
