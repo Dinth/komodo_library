@@ -30,8 +30,10 @@ my %TITLE = (
     CollectorError  => "\x{26A0}\x{FE0F} Scrutiny collector error",
     EmailTest       => "\x{2705} Scrutiny test notification",
 );
-# Bit flags of an attribute's `status` (pkg.AttributeStatus*)
+# Bit flags of an attribute's `status` (pkg.AttributeStatus*). 8 is
+# PassedOverride (v0.11.0+): passing because of an attribute_overrides entry.
 my @STATUS = ([1, 'SMART fail'], [4, 'Scrutiny fail'], [2, 'warning']);
+my $PROBLEM_BITS = 1 | 2 | 4;
 # Lines of Scrutiny's stock message that this script already shows in its own form
 my $STOCK_FIELD = qr/^(Scrutiny .* notification.*|Host Id|Friendly Name|Device Name|Device Serial|Device Type|Failure Type|Date):?/;
 
@@ -150,10 +152,10 @@ sub failing_attributes {
     my $meta   = $details->{metadata} || {};
     my $ata    = ($details->{data}{device}{device_protocol} // '') eq 'ATA';
     my @lines;
-    for my $id (sort { ($attrs->{$b}{status} // 0) <=> ($attrs->{$a}{status} // 0) || $a cmp $b }
-                keys %$attrs) {
+    my %bad = map { $_ => ($attrs->{$_}{status} // 0) & $PROBLEM_BITS } keys %$attrs;
+    for my $id (sort { $bad{$b} <=> $bad{$a} || $a cmp $b } keys %$attrs) {
         my $attr = $attrs->{$id};
-        next unless ($attr->{status} // 0) > 0;
+        next unless $bad{$id};
         my $name = $meta->{$id}{display_name} // $id;
         my $thresh = $attr->{thresh} // -1;
         my $value = $ata

@@ -1,0 +1,22 @@
+# Scrutiny web config, mounted read-only at /opt/scrutiny/config/scrutiny.yaml.
+# Everything else is set through SCRUTINY_* environment variables in
+# compose.yaml, which take precedence over this file. This file exists only for
+# settings that environment variables can't express, i.e. per-device lists.
+# Bump config.revision on scrutiny-web in compose.yaml when this file changes.
+version: 1
+
+devices:
+  # sde, HGST HUH728080AL5204 VKGBMYLX (Data pool).
+  # 24 lifetime read uncorrected errors on 2026-12-18 (23 in mid-October),
+  # 0 grown defects, pool ONLINE. The built-in threshold of 10 left the drive
+  # permanently failed, which hid any new problem. The override accepts 24 as
+  # the baseline: the value must be strictly above a threshold to cross it, so
+  # one more error (25) fails the drive again and sends a Signal alert. Both
+  # thresholds are set because for SCSI the default warning fires on any
+  # non-zero value. Raise them only after checking the drive again.
+  - scrutiny_uuid: eab789ff-8332-5349-b529-82354d84e6fa
+    attribute_overrides:
+      - protocol: SCSI
+        attribute_id: read_total_uncorrected_errors
+        warn_threshold: 24
+        fail_threshold: 24

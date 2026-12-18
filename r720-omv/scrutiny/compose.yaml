@@ -1,8 +1,8 @@
 name: scrutiny
 
 x-versions:
-  scrutiny-collector-version: &scrutiny-collector-version ghcr.io/analogj/scrutiny:v0.10.0-collector
-  scrutiny-web-version: &scrutiny-web-version ghcr.io/analogj/scrutiny:v0.10.0-web
+  scrutiny-collector-version: &scrutiny-collector-version ghcr.io/analogj/scrutiny:v0.11.0-collector
+  scrutiny-web-version: &scrutiny-web-version ghcr.io/analogj/scrutiny:v0.11.0-web
 
 x-logging: &default-logging
   driver: "json-file"
@@ -144,6 +144,11 @@ services:
         source: ./notify-signal.pl
         target: /opt/scrutiny/notify-signal.pl
         read_only: true
+      # Per-device settings (attribute_overrides) that env vars can't express.
+      - type: bind
+        source: ./scrutiny.yaml
+        target: /opt/scrutiny/config/scrutiny.yaml
+        read_only: true
     networks:
       - monitoring
       - signal-rest-api
@@ -158,9 +163,9 @@ services:
     labels:
       autoheal: "true"
       # A single-file bind mount keeps the old inode when Komodo's git pull
-      # replaces the file, so bump this whenever notify-signal.pl changes to
-      # force the container to be recreated.
-      config.revision: "1"
+      # replaces the file, so bump this whenever notify-signal.pl or
+      # scrutiny.yaml changes to force the container to be recreated.
+      config.revision: "2"
       wud.watch: "true"
       wud.tag.include: '^v\d+\.\d+\.\d+\-web$$'
       wud.display.name: "Scrutiny"
