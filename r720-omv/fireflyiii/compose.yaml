@@ -272,7 +272,7 @@ services:
       # Cronicle recorded the failure and froze this event's scheduler cursor,
       # so the import silently stopped running altogether. Split, each bank
       # takes ~50s and one failing bank no longer stops the others.
-      IMPORT_DIR_ALLOWLIST: "/import/santander,/import/amex,/import/barclaycard,/import/capitalone,/import/tesco,/import/mbank,/import/virginmoney"
+      IMPORT_DIR_ALLOWLIST: "/import/santander,/import/amex,/import/barclaycard,/import/capitalone,/import/mbank,/import/virginmoney"
       AUTO_IMPORT_SECRET: "${FIREFLYIII_MICHAL_AUTOIMPORT_KEY}"
       # Same as the core app: behind Traefik TLS, Laravel needs to trust the
       # proxy headers to generate https URLs.
