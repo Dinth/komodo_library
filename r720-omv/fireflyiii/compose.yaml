@@ -1,5 +1,5 @@
 x-versions:
-  fireflyiii: &fireflyiii-version "fireflyiii/core:version-6.7.17"
+  fireflyiii: &fireflyiii-version "fireflyiii/core:version-6.7.21"
   fireflyiii-dataimporter: &fireflyiii-dataimporter-version "fireflyiii/data-importer:version-2.3.12"
   fireflyiii-mcp: &fireflyiii-mcp-version "ghcr.io/daften/fireflyiii-mcp:1.1.0"
   postgres: &postgres-version "postgres:18.7-alpine"
@@ -54,15 +54,6 @@ services:
       TRUSTED_PROXIES: "*"
       # From a Komodo variable: this repository is public.
       SITE_OWNER: "${FIREFLYIII_SITE_OWNER}"
-      # v2 is a PARTIAL overlay, not a replacement: config/view.php stacks
-      # resources/views/v2 (50 files - accounts, transactions, administrations,
-      # dashboard) on top of the 148-file v1 tree. Every page v2 does not
-      # implement - budgets, bills, categories, reports, rules, piggy banks,
-      # recurring, tags, webhooks, profile - falls through to a v1 template
-      # rendered without its matching layout skeleton. That is what made the UI
-      # look broken. Upstream default is v1 and still calls v2 "very
-      # experimental ... be wary of data loss".
-      FIREFLY_III_LAYOUT: "v1"
       SESSION_DRIVER: "file"
       # Two users on NVMe-backed storage: the file cache is fine here. Revisit
       # redis only if page loads actually get slow.
