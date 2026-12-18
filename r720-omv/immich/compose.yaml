@@ -1,5 +1,5 @@
 x-versions:
-  immich-server: &immich-server-version "ghcr.io/immich-app/immich-server:v3.4.2"
+  immich-server: &immich-server-version "ghcr.io/immich-app/immich-server:v3.4.3"
   immich-ml: &immich-ml-version "ghcr.io/immich-app/immich-machine-learning:v3.4.2-cuda"
   valkey: &valkey-version "docker.io/valkey/valkey:9.2.2-alpine"
   postgres: &postgres-version "ghcr.io/immich-app/postgres:18-vectorchord1.5.0-pgvector0.8.7"
