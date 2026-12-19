@@ -97,23 +97,25 @@ services:
       SIGNAL_PHONE_NUMBER: "${SIGNAL_BOT_NUMBER}"
       SIGNAL_MICHAL_ID: "${SIGNAL_MICHAL_ID}"
       SIGNAL_PAULINA_ID: "${SIGNAL_PAULINA_ID}"
-      # monica_upcoming builds the next birthdays/anniversaries for the Monica
-      # tile. Monica has no Homepage widget and no endpoint that returns a flat
-      # upcoming list, so the job walks /api/reminders and works out each next
-      # occurrence itself. Not on the monica network, hence the published port.
-      # MONICA_TOKEN is a Passport personal access token for the michal user;
-      # both boards read the one file because both Monica users share account 1
-      # and therefore see the same contacts. Passport hardcodes a ONE YEAR
-      # lifetime, so this token dies 2027-09-21 and the job then fails loudly.
-      MONICA_URL: "http://10.10.1.13:5435"
-      MONICA_TOKEN: "${MONICA_HOMEPAGE_TOKEN}"
+      # bonds_upcoming builds the next birthdays/name days/anniversaries for the
+      # Bonds tile on both Homepage boards. It reads Bonds' SQLite file through
+      # the read-only mount below, not the API: Bonds' only limited token
+      # (calendar:read) reaches just an .ics feed whose reminders carry no
+      # contact name or link, and the next step up is a full read/write token.
+      # One vault only, because both boards show the same file.
+      # Setting BONDS_DB is also what makes the monica_upcoming Cronicle event
+      # run the Bonds job instead of the old Monica one. The event is kept: it
+      # still warns before vdirsyncer's Monica token expires.
+      BONDS_DB: "/bonds_data/bonds.db"
+      BONDS_VAULT: "Home"
+      BONDS_PUBLIC_URL: "https://bonds.${DOMAIN_NAME}"
       # nextcloud_calendar publishes each board's Nextcloud calendar as a plain
       # .ics the Homepage calendar widget can read. The widget's `ical`
       # integration has no auth fields and sends no Authorization header, so the
       # authenticated CalDAV fetch has to happen here.
       #
-      # Calendars are per-user - unlike Monica, where both boards share
-      # account 1 and one file serves both - so every owner is fetched as
+      # Calendars are per-user - unlike Bonds, where both boards share one
+      # vault and one file serves both - so every owner is fetched as
       # ITSELF, with its own app password. Deliberately not via Nextcloud
       # calendar sharing: a board should not break because someone revoked a
       # share, and neither of them should have to share a calendar with the
@@ -141,7 +143,7 @@ services:
       # TLS and secHeaders instead of also answering :80 in the clear on the
       # LAN. Joining the network is what makes `http://pricebuddy` resolvable.
       #
-      # Accounts are separate, like the calendars above and unlike Monica:
+      # Accounts are separate, like the calendars above and unlike Bonds:
       # pricebuddy is genuinely multi-user and every query it runs is scoped
       # with `where('user_id', auth()->id())`, so each owner is fetched as
       # ITSELF and gets its own file. Neither board shows the other's shopping
@@ -200,7 +202,11 @@ services:
       # bzfilelists/ and bzvolumes.xml. Owned by the same uid:gid this
       # container runs as, so no permission juggling.
       - /opt/docker/backblaze-personal-wine/backblaze_data/wine/drive_c/ProgramData/Backblaze/bzdata:/bzdata:ro
-      # firefly_import_status, monica_upcoming, nextcloud_calendar,
+      # bonds_upcoming reads this. The directory and not just bonds.db, because
+      # SQLite also needs the -wal/-shm files next to it. Owned by the same
+      # uid:gid this container runs as.
+      - /opt/docker/bonds/bonds/data:/bonds_data:ro
+      # firefly_import_status, bonds_upcoming, nextcloud_calendar,
       # pricebuddy_deals and backblaze_status write their status documents
       # here; the homepage-selector nginx serves those files read-only so the
       # Homepage boards can render them. Cronicle's REST API cannot filter
