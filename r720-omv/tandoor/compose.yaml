@@ -1,6 +1,6 @@
 x-versions:
   tandoor: &tandoor-version "vabene1111/recipes:2.7.9"
-  tandoor-mcp: &tandoor-mcp-version "ghcr.io/cliftonz/tandoor-recipes-mcp:3.5.2"
+  tandoor-mcp: &tandoor-mcp-version "ghcr.io/cliftonz/tandoor-recipes-mcp:3.5.3"
   postgres: &postgres-version "postgres:18.7-alpine"
 
 x-logging: &default-logging
