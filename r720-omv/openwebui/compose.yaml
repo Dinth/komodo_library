@@ -26,7 +26,7 @@ x-versions:
   comfyui-idle: &comfyui-idle-version "curlimages/curl:8.24.0"
   crawl4ai: &crawl4ai-version "unclecode/crawl4ai:0.9.6"
   # Upstream releases almost daily.
-  cliproxyapi: &cliproxyapi-version "eceasy/cli-proxy-api:v8.1.21"
+  cliproxyapi: &cliproxyapi-version "eceasy/cli-proxy-api:v8.1.31"
   # Prebuilt Debian image (bash/git/curl + the web dashboard bundle). The
   # default distroless image has NO shell and breaks the agent's shell tool;
   # the prebuilt ghcr images also lack the channel-signal Cargo feature. So this
