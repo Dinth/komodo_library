@@ -1,0 +1,154 @@
+x-versions:
+  bonds: &bonds-version "ghcr.io/naiba/bonds:0.37.0"
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # Personal CRM, on trial beside the monica stack.
+  bonds:
+    image: *bonds-version
+    container_name: bonds
+    hostname: bonds
+    ipc: private
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # The image sets no USER and would run as root. The binary binds an
+    # unprivileged port (8080) and writes only to /app/data and /tmp, so it
+    # needs no capabilities.
+    user: "${DOCKER_PUID}:${DOCKER_PGID}"
+    mem_limit: 512M
+    environment:
+      # Reminder times and the cron jobs run in local time.
+      TZ: "${TZ}"
+      APP_ENV: "production"
+      DB_DRIVER: "sqlite"
+      DB_DSN: "/app/data/bonds.db"
+      STORAGE_UPLOAD_DIR: "/app/data/uploads"
+      BLEVE_INDEX_PATH: "/app/data/bonds.bleve"
+      BACKUP_DIR: "/app/data/backups"
+      # REQUIRED: production refuses to start if this is < 32 characters.
+      # Keep it stable: rotating it logs everyone out and breaks the saved DAV
+      # subscription passwords.
+      JWT_SECRET: "${BONDS_JWT_SECRET}"
+      # Encrypts the OIDC and SMTP secrets stored in the DB. If it is lost they
+      # cannot be recovered.
+      SETTINGS_ENC_KEY: "${BONDS_SETTINGS_ENC_KEY}"
+      # --- First-start seeds ----------------------------------------------
+      # Everything from here to the next marker is copied into the DB on the
+      # FIRST start only. After that, change it in Admin > Settings; editing it
+      # here does nothing. Exception: /mcp checks browser origins against the
+      # live APP_URL, so a hostname change goes in both places.
+      APP_URL: "https://bonds.${DOMAIN_NAME}"
+      # The default "exact" sends contacts' full street addresses to the public
+      # Nominatim server; "locality" sends only the district/town.
+      GEOCODING_PRECISION: "locality"
+      # Built-in zip of the DB and uploads. Six fields, seconds first: 03:30.
+      BACKUP_CRON: "0 30 3 * * *"
+      BACKUP_RETENTION: "14"
+      STORAGE_MAX_SIZE_MB: "100"
+      WEBAUTHN_RP_ID: "bonds.${DOMAIN_NAME}"
+      WEBAUTHN_RP_ORIGINS: "https://bonds.${DOMAIN_NAME}"
+      # --- End of seeds ---------------------------------------------------
+      # Not a Bonds setting: only read by the entrypoint below.
+      OIDC_DISCOVERY_URL: "https://id.${DOMAIN_NAME}/.well-known/openid-configuration"
+    # The OIDC provider is configured in Bonds' admin panel (stored in the DB).
+    # Discovery runs once at startup with no retry, so a boot before Authelia
+    # drops the SSO button until the next restart. Wait for discovery first
+    # (40 tries, 2 to ~5 minutes), then start the server either way.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        i=0
+        until wget -q -T 5 -O /dev/null "$$OIDC_DISCOVERY_URL"; do
+          i=$$((i + 1))
+          if [ "$$i" -ge 40 ]; then
+            echo "bonds: OIDC discovery still down after 40 tries, starting without it" >&2
+            break
+          fi
+          sleep 3
+        done
+        exec ./bonds-server
+    healthcheck:
+      # Public endpoint that reads the DB, so it covers the app and SQLite.
+      test: ["CMD", "wget", "-q", "-T", "5", "-O", "/dev/null", "http://127.0.0.1:8080/api/announcement"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      # Covers the entrypoint's worst case, 40 x (5 + 3) s = 320 s, so autoheal
+      # doesn't restart a container that is still waiting for Authelia.
+      start_period: 6m
+      start_interval: 5s
+    volumes:
+      # Must exist, owned by DOCKER_PUID:DOCKER_PGID, BEFORE the first deploy:
+      # Docker would create it as root and the app could not write to it.
+      - /opt/docker/bonds/bonds/data:/app/data
+      - /etc/localtime:/etc/localtime:ro
+    # OIDC discovery uses the public issuer hostname from inside the container;
+    # pin it to the host so it doesn't depend on DNS hairpinning.
+    extra_hosts:
+      - "id.${DOMAIN_NAME}:10.10.1.13"
+    networks:
+      - bonds
+      - traefik
+      # For notification channels set up in Bonds:
+      # signal://signal-rest-api:8080/<sender>/<recipient>?disabletls=yes
+      - signal-rest-api
+    logging: *default-logging
+    labels:
+      autoheal: "true"
+      traefik.enable: "true"
+      traefik.docker.network: "traefik"
+      traefik.http.routers.bonds.rule: "Host(`bonds.${DOMAIN_NAME}`)"
+      traefik.http.routers.bonds.entrypoints: "websecure"
+      traefik.http.routers.bonds.tls: "true"
+      traefik.http.routers.bonds.tls.certresolver: "letsencrypt"
+      traefik.http.routers.bonds.tls.domains[0].main: "${DOMAIN_NAME}"
+      traefik.http.routers.bonds.tls.domains[0].sans: "*.${DOMAIN_NAME}"
+      # secHeaders' CSP with frame-src widened to OpenStreetMap: the address
+      # card embeds an OSM map. Listed first because the first middleware wins
+      # on response headers. Keep the baseline in sync with secHeaders in
+      # traefik_dynamic.yml.
+      traefik.http.middlewares.bonds-csp.headers.customresponseheaders.Content-Security-Policy: >-
+        default-src 'self' blob: data:;
+        script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:;
+        style-src 'self' 'unsafe-inline' blob: data:;
+        img-src 'self' blob: data: https:;
+        font-src 'self' blob: data:;
+        object-src 'none';
+        frame-ancestors 'self';
+        connect-src 'self' https: wss: blob:;
+        form-action 'self';
+        media-src 'self' blob: data:;
+        worker-src 'self' blob: data:;
+        child-src 'self' blob: data:;
+        frame-src 'self' blob: data: https://www.openstreetmap.org
+      # Never expose this without authelia-auth: the first account registered
+      # becomes the instance admin, and self-registration is on by default.
+      # Consequence: /dav (phone contacts/calendar) and /mcp don't work from
+      # outside until they get a router of their own.
+      traefik.http.routers.bonds.middlewares: "bonds-csp,secHeaders@file,authelia-auth@docker"
+      traefik.http.services.bonds.loadbalancer.server.port: "8080"
+      wud.watch: "true"
+      wud.tag.include: '^\d+\.\d+\.\d+$$'
+      wud.display.name: "Bonds"
+      wud.display.icon: "mdi:account-group"
+      wud.link.changelog: "https://github.com/naiba/bonds/releases/tag/v$${major}.$${minor}.$${patch}"
+
+networks:
+  bonds:
+    name: bonds
+    driver: bridge
+    external: false
+  traefik:
+    external: true
+  # Owned by the signal-rest-api stack.
+  signal-rest-api:
+    external: true

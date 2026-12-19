@@ -250,6 +250,28 @@ DOMAIN_NAME=[[DOMAIN_NAME]]
 ##
 
 [[stack]]
+name = "bonds"
+description = """
+Personal CRM (contacts, dates, loans, reminders); Monica replacement on trial.
+https://bonds.${DOMAIN_NAME} (Authelia)"""
+tags = ["stacks"]
+[stack.config]
+server = "r720-omv"
+git_account = "michal@gawronskikot.com"
+repo = "Dinth/komodo_library"
+run_directory = "r720-omv/bonds"
+environment = """
+TZ=[[TZ]]
+DOCKER_PUID=[[DOCKER_PUID]]
+DOCKER_PGID=[[DOCKER_PGID]]
+DOMAIN_NAME=[[DOMAIN_NAME]]
+BONDS_JWT_SECRET=[[BONDS_JWT_SECRET]]
+BONDS_SETTINGS_ENC_KEY=[[BONDS_SETTINGS_ENC_KEY]]
+"""
+
+##
+
+[[stack]]
 name = "bricktracker"
 description = """
 LEGO set & parts collection tracker.
