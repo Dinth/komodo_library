@@ -75,7 +75,26 @@ services:
       traefik.http.routers.bricktracker.tls.certresolver: "letsencrypt"
       traefik.http.routers.bricktracker.tls.domains[0].main: "${DOMAIN_NAME}"
       traefik.http.routers.bricktracker.tls.domains[0].sans: "*.${DOMAIN_NAME}"
-      traefik.http.routers.bricktracker.middlewares: "secHeaders@file,authelia-auth@docker"
+      # secHeaders' baseline CSP plus the two CDNs BrickTracker loads its
+      # stylesheets, scripts and icon font from (Bootstrap, Remix Icon, ...);
+      # without them the pages render unstyled. Listed before secHeaders@file
+      # because the first middleware wins on response headers. Keep the
+      # baseline in sync with traefik_dynamic.yml.
+      traefik.http.middlewares.bricktracker-csp.headers.customresponseheaders.Content-Security-Policy: >-
+        default-src 'self' blob: data:;
+        script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com;
+        style-src 'self' 'unsafe-inline' blob: data: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com;
+        img-src 'self' blob: data: https:;
+        font-src 'self' blob: data: https://cdn.jsdelivr.net;
+        object-src 'none';
+        frame-ancestors 'self';
+        connect-src 'self' https: wss: blob:;
+        form-action 'self';
+        media-src 'self' blob: data:;
+        worker-src 'self' blob: data:;
+        child-src 'self' blob: data:;
+        frame-src 'self' blob: data:
+      traefik.http.routers.bricktracker.middlewares: "bricktracker-csp,secHeaders@file,authelia-auth@docker"
       traefik.http.services.bricktracker.loadbalancer.server.port: "3333"
       autoheal: "true"
       wud.watch: "true"
