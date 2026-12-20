@@ -1,5 +1,5 @@
 x-versions:
-  bricktracker: &bricktracker-version "gitea.baerentsen.space/frederikbaerentsen/bricktracker:1.4.3"
+  bricktracker: &bricktracker-version "gitea.baerentsen.space/frederikbaerentsen/bricktracker:1.5.0"
 
 x-logging: &default-logging
   driver: "json-file"
@@ -38,6 +38,8 @@ services:
       BK_REBRICKABLE_LINKS: "true"
       BK_SHOW_GRID_FILTERS: "true"
       BK_SHOW_GRID_SORT: "true"
+      # Checked part rows turn green/orange/red by how much is missing or damaged.
+      BK_SHOW_CHECKED_ROW_COLORS: "true"
     healthcheck:
       # urllib raises on any 4xx/5xx, so the exit code follows the status.
       # Each run starts Python (about 0.5 s of CPU with requests loaded), so
