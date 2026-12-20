@@ -1,5 +1,5 @@
 x-versions:
-  pricebuddy: &pricebuddy-version "jez500/pricebuddy:v1.1.5"
+  pricebuddy: &pricebuddy-version "jez500/pricebuddy:v1.1.6"
   # Official image: linuxserver/mariadb stops at 11.8. 12.3 is the current LTS
   # (EOL June 2029); MARIADB_AUTO_UPGRADE below runs mariadb-upgrade itself.
   mariadb: &mariadb-version "mariadb:12.3.4"
@@ -19,8 +19,8 @@ services:
     # Setting entrypoint clears the image CMD, hence the explicit
     # /start-app.sh. The two laravel/ai ones are TEMPORARY; revert them by
     # deleting their lines (and the two /opt/pricebuddy-patches mounts).
-    # Anchors re-checked against laravel/ai 1.6.0 (PriceBuddy 1.1.5), which
-    # still sends `format` with `tools`.
+    # Anchors re-checked against laravel/ai 1.6.0 (PriceBuddy 1.1.5, same in
+    # 1.1.6), which still sends `format` with `tools`.
     # - printenv: the image's start-app.sh runs a bare `printenv` on every
     #   start, which put APP_KEY, DB_PASSWORD and APP_USER_PASSWORD into
     #   docker logs and so into Loki. That line is replaced with a no-op.
@@ -117,6 +117,20 @@ services:
       AFFILIATE_ENABLED: "false"
       ASSET_URL: "https://prices.${DOMAIN_NAME}"
       APP_URL: "https://prices.${DOMAIN_NAME}"
+      # Authelia login button next to the password form. The client lives in
+      # Authelia's configuration.yml; callback {APP_URL}/login/oidc/callback.
+      # Discovery is fetched on click, not at boot, so no wait loop is needed.
+      OIDC_ENABLED: "true"
+      OIDC_ISSUER_URL: "https://id.${DOMAIN_NAME}"
+      OIDC_CLIENT_ID: "pricebuddy"
+      OIDC_CLIENT_SECRET: "${PRICEBUDDY_OIDC_CLIENT_SECRET}"
+      OIDC_LABEL: "Authelia"
+      # Signs in to the existing account with the same email, then links it by
+      # subject. Without this an existing user is refused. Both emails have to
+      # match exactly (case aside).
+      OIDC_LINK_BY_EMAIL: "true"
+      # An unknown person is refused rather than given a new account.
+      OIDC_AUTO_REGISTER: "false"
     depends_on:
       pricebuddy-mariadb:
         condition: service_healthy
@@ -148,6 +162,10 @@ services:
       - /opt/docker/pricebuddy/pricebuddy_data:/app/storage
       - ./ollama-tools-format.php:/opt/pricebuddy-patches/ollama-tools-format.php:ro
       - ./patch-tools-format.php:/opt/pricebuddy-patches/patch-tools-format.php:ro
+    # The OIDC back-channel uses the public issuer hostname from inside the
+    # container; pin it to the host so it doesn't depend on DNS hairpinning.
+    extra_hosts:
+      - "id.${DOMAIN_NAME}:10.10.1.13"
     networks:
       - pricebuddy
       - traefik
