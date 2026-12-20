@@ -1,5 +1,5 @@
 x-versions:
-  healthlog: &healthlog-version "ghcr.io/mbombeck/healthlog:1.50.1"
+  healthlog: &healthlog-version "ghcr.io/mbombeck/healthlog:1.50.2"
   # Same major as upstream's compose since 1.46. Its one-shot `db-upgrade`
   # service (moves a Postgres 16 `pgdata` volume into 18) is left out: this
   # stack has run 18 from the start. Since 1.49 the image's pg_dump and
@@ -44,8 +44,10 @@ services:
     # 1.45+: on SIGTERM the app drains in-flight requests and gives running
     # jobs up to 30 s to end. Docker's default 10 s cut that short and left
     # jobs marked active, holding their exclusive queues, until they expired.
-    # Upstream's value; autoheal gets the same via its label below.
-    stop_grace_period: 45s
+    # 120 s is upstream's value since 1.50.1 (was 45 s): the entrypoint ignores
+    # the stop signal while `migrate deploy` runs, so this is also what a
+    # running migration gets to finish. autoheal gets the same via its label.
+    stop_grace_period: 120s
     depends_on:
       healthlog-postgres:
         condition: service_healthy
@@ -254,7 +256,7 @@ services:
       # left for a human to look at.
       autoheal: "true"
       # Match stop_grace_period; autoheal's own default is 30 s.
-      autoheal.stop.timeout: "45"
+      autoheal.stop.timeout: "120"
       traefik.enable: "true"
       traefik.docker.network: "traefik"
       traefik.http.routers.healthlog.rule: "Host(`health.${DOMAIN_NAME}`)"
