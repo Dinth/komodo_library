@@ -1280,10 +1280,11 @@ tags = ["stacks", "needs-improvement"]
 server = "r720-omv"
 poll_for_updates = true
 auto_update = true
-# Only imaginary and nextcloud-mcp follow :latest. The rest are version-pinned,
-# but lscr/alpine version tags are rebuilt in place, so skip them explicitly
-# rather than let a rebuild bounce Nextcloud or its database.
-auto_update_skip_services = ["nextcloud", "nextcloud-postgres", "nextcloud-valkey", "nextcloud-collabora"]
+# Only imaginary follows :latest. The rest are version-pinned, but some tags
+# are rebuilt in place, so skip them explicitly rather than let a rebuild
+# bounce Nextcloud, its database or nextcloud-mcp (each restart cuts
+# ZeroClaw's MCP session).
+auto_update_skip_services = ["nextcloud", "nextcloud-postgres", "nextcloud-valkey", "nextcloud-collabora", "nextcloud-mcp"]
 git_account = "michal@gawronskikot.com"
 repo = "Dinth/komodo_library"
 run_directory = "r720-omv/nextcloud"
