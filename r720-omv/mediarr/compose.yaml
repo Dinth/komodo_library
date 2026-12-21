@@ -1092,7 +1092,12 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    mem_limit: 2G
+    # 4G, was 2G (raised 2026-12-21): ~1,000 OutOfMemoryExceptions in 7 days
+    # (717 on 12-15) deserialising MediaInfo JSON from the ~390 MB SQLite DB.
+    # No OOM kill: .NET caps GC heap at ~75% of the limit (~1.5 GiB at 2G).
+    # A command that hits it never finishes and blocks searches, ManualImport
+    # and RefreshMonitoredDownloads (removes finished torrents) until restart.
+    mem_limit: 4G
     container_name: sonarr
     entrypoint:
       - /init
