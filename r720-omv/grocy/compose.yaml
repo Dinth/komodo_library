@@ -1,7 +1,7 @@
 x-versions:
-  # On every Grocy update: check the temporary productpicker patch on the
-  # grocy service below (grocy/grocy#3022) and remove it once it is fixed.
-  grocy: &grocy-version "linuxserver/grocy:4.7.1"
+  # Built from github.com/Dinth/docker-grocy (continuation of the deprecated
+  # linuxserver/docker-grocy), drop-in compatible with the /config layout.
+  grocy: &grocy-version "ghcr.io/dinth/grocy:4.8.1"
   grocy-mcp: &grocy-mcp-version "ghcr.io/saya6k/mcp-grocy-api:1.4.13"
 
 x-logging: &default-logging
@@ -13,36 +13,6 @@ x-logging: &default-logging
 services:
   grocy:
     image: *grocy-version
-    # TEMPORARY patch - remove once a Grocy release fixes
-    # https://github.com/grocy/grocy/issues/3022.
-    # The product picker finds each product's barcodes with a linear search
-    # through all barcode rows, so with ~6,100 products the purchase,
-    # inventory, shopping-list-item and recipe-ingredient forms took 4.5-5.5 s
-    # to render (consume ~1.1 s). productpicker-barcode-map.php rewrites the
-    # template to build that lookup once instead: ~300 ms, same options and
-    # same barcode search data (measured 2026-11-17 on a clone of the live
-    # data). Upstream accepts no code contributions, so the fix is carried
-    # here until they implement it. PHP rather than a .patch file because the
-    # image has no `patch` binary.
-    # The script only touches the template while it is byte-identical to the
-    # 4.7.1 one (it checks the sha256). After a Grocy update that changes that
-    # file - including one that ships the fix - the container logs a WARNING
-    # and runs unpatched. When that happens, delete this entrypoint, the patch
-    # mount under volumes and productpicker-barcode-map.php.
-    entrypoint:
-      - /bin/sh
-      - -c
-      - |
-        f=/app/www/views/components/productpicker.blade.php
-        if [ -e "$$f.unpatched" ]; then
-          echo "productpicker patch: already patched"
-        elif cp -p "$$f" "$$f.unpatched" && php /opt/grocy-patches/productpicker-barcode-map.php "$$f"; then
-          echo "productpicker patch: patched"
-        else
-          [ -e "$$f.unpatched" ] && mv -f "$$f.unpatched" "$$f"
-          echo "WARNING: productpicker patch NOT applied (template differs from Grocy 4.7.1) - running UNPATCHED. If this release fixes grocy/grocy#3022, remove the patch from compose.yaml"
-        fi
-        exec /init
     container_name: grocy
     hostname: grocy
     ipc: private
@@ -75,8 +45,6 @@ services:
       - 9283:80/tcp
     volumes:
       - /opt/docker/grocy/grocy_data:/config
-      # Temporary, see the entrypoint comment above.
-      - ./productpicker-barcode-map.php:/opt/grocy-patches/productpicker-barcode-map.php:ro
     networks:
       - grocy
       - traefik
