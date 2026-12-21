@@ -2,7 +2,7 @@ x-versions:
   # Track n8n's stable channel. Betas ship as plain semver tags too (3.0.0 and
   # 2.46.0 on 2026-10-27, flagged pre-release on GitHub), so WUD reports them
   # as updates; the Docker Hub `stable` tag shows which version is stable.
-  n8n: &n8n-version "n8nio/n8n:2.45.5"
+  n8n: &n8n-version "n8nio/n8n:2.50.17"
   postgres: &postgres-version "postgres:18.7-alpine"
 
 x-logging: &default-logging
@@ -51,7 +51,6 @@ services:
       N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
       N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
       N8N_USER_FOLDER: "/home/node/.n8n"
-      N8N_RUNNERS_ENABLED: "true"
       N8N_LICENSE_ACTIVATION_KEY: ""
       # Was N8N_LICENSE_AUTO_RENEWAL, which n8n never read: renewal stayed on
       # and, from 2.45, its system task failed every 15 min against a licence
