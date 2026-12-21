@@ -168,7 +168,10 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    mem_limit: 512M
+    # 1G, was 512M (raised 2026-12-21): OOM-killed 8x between 12-20 21:06 and
+    # 12-21 21:44 (7-day peak 511 MiB, p95 ~480 MiB). Each kill drops in-flight
+    # searches, so Sonarr/Radarr searches time out or come back empty.
+    mem_limit: 1G
     environment:
       PUID: "${MEDIA_PUID}"
       PGID: "${MEDIA_PGID}"
