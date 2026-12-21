@@ -107,6 +107,13 @@ services:
     volumes:
       - /opt/docker/mediarr/qbittorrent_config:/config
       - /Data/Unsorted:/data
+      # Downloads on the P3700 NVMe (root fs) since 2026-12-21:
+      # qBittorrent's default save path /nvme-downloads/complete, temp
+      # /nvme-downloads/incomplete. Same container path in
+      # sonarr/radarr/lidarr/cleanuparr, so no remote path mappings. Keeps the
+      # Data HDDs idle (spin-down) while torrents run; the arrs copy finished
+      # files to /Data once. Older torrents stay on /data.
+      - /srv/downloads:/nvme-downloads
     cap_add:
       - DAC_OVERRIDE
       - CHOWN
@@ -721,6 +728,8 @@ services:
       - /Data/Music:/music
       - /opt/docker/mediarr/lidarr_config:/config
       - /Data/Unsorted:/downloads
+      # NVMe downloads, same path as qbittorrent (see there)
+      - /srv/downloads:/nvme-downloads
   #############################################################################
   # slskd (Networked via Gluetun)
   # Soulseek client. Soularr below feeds it Lidarr's missing albums. Peers see
@@ -952,6 +961,8 @@ services:
       # scans /data/!Complete only (it claims save paths, not qBittorrent's
       # !Incomplete temp path) and moves orphans to /data/!Orphaned.
       - /Data/Unsorted:/data
+      # NVMe downloads, same path as qbittorrent (see there)
+      - /srv/downloads:/nvme-downloads
   #############################################################################
   # Flareresolverr (Networked via Gluetun)
   # CAPTCHA resolver for Prowlarr
@@ -1073,6 +1084,8 @@ services:
     restart: unless-stopped
     volumes:
       - /Data/Unsorted:/downloads
+      # NVMe downloads, same path as qbittorrent (see there)
+      - /srv/downloads:/nvme-downloads
       - /Data/Movies:/movies
       - /Data/CartoonMovies:/cartoon_movies
       - /opt/docker/mediarr/radarr_config:/config
@@ -1144,6 +1157,8 @@ services:
       - /Data/Anime:/anime
       - /opt/docker/mediarr/sonarr_config:/config
       - /Data/Unsorted:/downloads
+      # NVMe downloads, same path as qbittorrent (see there)
+      - /srv/downloads:/nvme-downloads
       - /Data/TVShows:/tv
 
 networks:
