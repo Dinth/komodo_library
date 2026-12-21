@@ -16,8 +16,8 @@ x-versions:
   # Pre-upgrade baseline (2026-10-27, 0.34.4): gemma4 already on llama-server
   # with q8_0 KV cache + flash-attn; e4b + 12b-32k loaded = 13.5 GB of
   # 16 GB; 12b-32k 31-token answer 8.8 s cold, 0.9 s warm.
-  ollama: &ollama-version "ollama/ollama:0.40.24"
-  openwebui: &openwebui-version "ghcr.io/open-webui/open-webui:v0.14.0"
+  ollama: &ollama-version "ollama/ollama:0.40.25"
+  openwebui: &openwebui-version "ghcr.io/open-webui/open-webui:v0.14.3"
   # No version tags upstream (latest/main/nightly only): pinned by digest.
   ollama-metrics: &ollama-metrics-version "ghcr.io/norskhelsenett/ollama-metrics:latest@sha256:3dd32882666cf0e77272086446b5639c636fb090ac9ea629c11874200c629164"
   # latest-cuda resolved to this tag and has not moved since 2024-09 (ai-dock
@@ -601,6 +601,15 @@ services:
       DO_NOT_TRACK: "true"
       ANONYMIZED_TELEMETRY: "false"
       AIOHTTP_CLIENT_TIMEOUT: "600"
+      # Public address, used for links in replies from automations, timers and
+      # sub-agents (no browser session to take it from). Stored setting
+      # (webui.url): a value saved in Admin > Settings > General wins over this.
+      WEBUI_URL: "https://ai.${DOMAIN_NAME}"
+      # Attached documents go in the system message, not next to the question,
+      # so a follow-up about the same file keeps the prompt prefix and Ollama
+      # reuses its prompt cache instead of re-reading the whole document.
+      # Env-only, default false.
+      RETRIEVAL_SYSTEM_CONTEXT: "true"
       # Upstream renamed these (the old RAG_WEB_SEARCH_* names are ignored since
       # 0.6). PersistentConfig: after first boot the DB/UI value wins over env.
       ENABLE_WEB_SEARCH: "true"
