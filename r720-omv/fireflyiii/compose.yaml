@@ -1,5 +1,5 @@
 x-versions:
-  fireflyiii: &fireflyiii-version "fireflyiii/core:version-6.7.21"
+  fireflyiii: &fireflyiii-version "fireflyiii/core:version-6.7.23"
   fireflyiii-dataimporter: &fireflyiii-dataimporter-version "fireflyiii/data-importer:version-2.3.12"
   fireflyiii-mcp: &fireflyiii-mcp-version "ghcr.io/daften/fireflyiii-mcp:1.1.0"
   postgres: &postgres-version "postgres:18.7-alpine"
