@@ -165,7 +165,7 @@ services:
       wud.link.changelog: "https://github.com/caronc/apprise-api/releases/tag/v$${major}.$${minor}.$${patch}"
 
 networks:
-  # Joined by wud, uptime-kuma, backrest and pricebuddy (via apprise);
+  # Joined by wud, uptime-kuma, backrest, pricebuddy and immich (via apprise);
   # fireflyiii uses the published port instead.
   signal-rest-api:
     name: signal-rest-api

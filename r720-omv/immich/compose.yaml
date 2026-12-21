@@ -1,6 +1,6 @@
 x-versions:
-  immich-server: &immich-server-version "ghcr.io/immich-app/immich-server:v3.4.3"
-  immich-ml: &immich-ml-version "ghcr.io/immich-app/immich-machine-learning:v3.4.3-cuda"
+  immich-server: &immich-server-version "ghcr.io/immich-app/immich-server:v4.0.1"
+  immich-ml: &immich-ml-version "ghcr.io/immich-app/immich-machine-learning:v4.0.1-cuda"
   valkey: &valkey-version "docker.io/valkey/valkey:9.2.2-alpine"
   postgres: &postgres-version "ghcr.io/immich-app/postgres:18-vectorchord1.5.0-pgvector0.8.7"
 
@@ -43,6 +43,16 @@ services:
       DB_USERNAME: "immich"
       DB_PASSWORD: "${IMMICH_POSTGRES_PASS}"
       DB_DATABASE_NAME: "immich"
+      # Signal notifications (album invites/updates) through the apprise
+      # container. Its config lock only lets the admin notify, hence the
+      # login. Config key "immich" = apprise_config/immich.cfg, tags michal
+      # and paulina; each user picks their tag under Account Settings →
+      # Notifications → Apprise (server configuration).
+      IMMICH_CONFIG_NOTIFICATIONS_APPRISE_ENABLED: "true"
+      IMMICH_CONFIG_NOTIFICATIONS_APPRISE_URL: "http://apprise:8000"
+      IMMICH_CONFIG_NOTIFICATIONS_APPRISE_USERNAME: "admin"
+      IMMICH_CONFIG_NOTIFICATIONS_APPRISE_PASSWORD: "${APPRISE_ADMIN_PASSWORD}"
+      IMMICH_CONFIG_NOTIFICATIONS_APPRISE_CONFIG_ID: "immich"
     depends_on:
       immich-valkey:
         condition: service_healthy
@@ -62,9 +72,12 @@ services:
       - /opt/docker/immich/immich_profile:/usr/src/app/upload/profile
       - /opt/docker/immich/immich_thumbs:/usr/src/app/upload/thumbs
       - /Data/IT/immich_upload:/usr/src/app/upload/upload
+      # Re-downloadable data (reverse geocoding first), recommended from v4.
+      - /opt/docker/immich/immich_cache:/cache
       - /etc/localtime:/etc/localtime:ro
     networks:
       - immich
+      - signal-rest-api
       - traefik
     logging: *default-logging
     labels:
@@ -108,9 +121,6 @@ services:
               capabilities:
                 - gpu
     environment:
-      # Optimised re-exports of the same models (v3.3.0+): faster, less VRAM,
-      # numerically equivalent outputs, so no jobs need re-running.
-      MACHINE_LEARNING_MODEL_REVISION: "v2"
       # Smart search answered the first query after five idle minutes only
       # once the model had loaded again. Load the CLIP model at start (must
       # match Administration → Machine Learning → Smart search) and never
@@ -255,6 +265,8 @@ networks:
     name: immich
     driver: bridge
     external: false
+  signal-rest-api:
+    external: true
   traefik:
     external: true
   adminer:
