@@ -2,7 +2,7 @@ x-versions:
   # Track n8n's stable channel. Betas ship as plain semver tags too (3.0.0 and
   # 2.46.0 on 2026-10-27, flagged pre-release on GitHub), so WUD reports them
   # as updates; the Docker Hub `stable` tag shows which version is stable.
-  n8n: &n8n-version "n8nio/n8n:2.50.17"
+  n8n: &n8n-version "n8nio/n8n:3.6.8"
   postgres: &postgres-version "postgres:18.7-alpine"
 
 x-logging: &default-logging
@@ -49,6 +49,11 @@ services:
       TZ: "${TZ}"
       N8N_DIAGNOSTICS_ENABLED: "false"
       N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      # 3.x turns the n8n Assistant (and its workflow suggestions and
+      # self-healing) on by default, on n8n's paid credits. Off: Claude Code
+      # drives n8n through the instance MCP instead. To use it, set "true" and
+      # N8N_INSTANCE_AI_MODEL_API_KEY (or N8N_INSTANCE_AI_MODEL_URL for Ollama).
+      N8N_INSTANCE_AI_ENABLED: "false"
       N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
       N8N_USER_FOLDER: "/home/node/.n8n"
       N8N_LICENSE_ACTIVATION_KEY: ""
