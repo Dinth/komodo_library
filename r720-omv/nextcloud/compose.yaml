@@ -6,7 +6,7 @@ x-versions:
   # restart cut ZeroClaw's session. (auto_update in stacks.toml now finds
   # nothing to do.)
   imaginary: &imaginary-version "ghcr.io/nextcloud-releases/aio-imaginary:20261202_125732"
-  collabora: &collabora-version "collabora/code:26.04.6.2.1"
+  collabora: &collabora-version "collabora/code:26.04.7.1.1"
   nextcloud-mcp: &nextcloud-mcp-version "ghcr.io/cbcoutinho/nextcloud-mcp-server:0.248.0"
   postgres: &postgres-version "postgres:18.7-alpine"
 
