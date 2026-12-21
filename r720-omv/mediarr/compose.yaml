@@ -944,6 +944,11 @@ services:
     restart: unless-stopped
     volumes:
       - /opt/docker/mediarr/cleanuparr_config:/config
+      # Same path as qBittorrent (/Data/Unsorted:/data) so torrent save paths
+      # match with no remapping. Used by the orphaned-files cleanup, which
+      # scans /data/!Complete only (it claims save paths, not qBittorrent's
+      # !Incomplete temp path) and moves orphans to /data/!Orphaned.
+      - /Data/Unsorted:/data
   #############################################################################
   # Flareresolverr (Networked via Gluetun)
   # CAPTCHA resolver for Prowlarr
