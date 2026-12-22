@@ -186,7 +186,20 @@ services:
       traefik.http.routers.wud.tls.domains[0].main: "${DOMAIN_NAME}"
       traefik.http.routers.wud.tls.domains[0].sans: "*.${DOMAIN_NAME}"
       traefik.http.routers.wud.middlewares: "secHeaders@file,lan-only@file"
+      traefik.http.routers.wud.service: "wud"
       traefik.http.services.wud.loadbalancer.server.port: "3000"
+      # Home Assistant's wud_monitor integration reads /api with a read-only
+      # personal API token (Bearer), but HA sits at 10.10.1.11, outside
+      # lan-only@file (workstations + Tailscale), which answered it with 403.
+      # Only /api gets the wider list; the UI keeps lan-only. WUD still
+      # requires the token, and the token is scoped read-only.
+      traefik.http.routers.wud-api.rule: "Host(`wud.${DOMAIN_NAME}`) && PathPrefix(`/api`)"
+      traefik.http.routers.wud-api.entrypoints: "websecure"
+      traefik.http.routers.wud-api.tls: "true"
+      traefik.http.routers.wud-api.tls.certresolver: "letsencrypt"
+      traefik.http.routers.wud-api.service: "wud"
+      traefik.http.routers.wud-api.middlewares: "secHeaders@file,wud-api-allow@docker"
+      traefik.http.middlewares.wud-api-allow.ipallowlist.sourcerange: "10.40.0.0/24,100.64.0.0/10,10.10.1.11/32"
       wud.watch: "true"
       wud.tag.include: '^\d+\.\d+\.\d+$$'
       wud.link.changelog: "https://github.com/getwud/wud/releases/tag/$${major}.$${minor}.$${patch}"
