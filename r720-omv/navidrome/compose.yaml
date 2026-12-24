@@ -2,7 +2,7 @@ x-versions:
   # 0.65.0 introduced the official `navidrome/navidrome` Docker Hub repo.
   # `deluan/navidrome` and GHCR still get identical tags, so this is just the
   # canonical name. WUD's built-in hub registry covers it; no WUD config needed.
-  navidrome: &navidrome-version "navidrome/navidrome:0.65.0"
+  navidrome: &navidrome-version "navidrome/navidrome:0.66.0"
 
 x-logging: &default-logging
   driver: "json-file"
