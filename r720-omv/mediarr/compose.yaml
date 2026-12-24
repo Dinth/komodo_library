@@ -14,7 +14,7 @@ x-versions:
   whisper: &whisper-version "onerahmet/openai-whisper-asr-webservice:v2.0.1-gpu"
   lidarr: &lidarr-version "lscr.io/linuxserver/lidarr:3.1.6"
   slskd: &slskd-version "slskd/slskd:0.26.2"
-  soularr: &soularr-version "mrusse08/soularr:v1.2.3"
+  soularr: &soularr-version "mrusse08/soularr:v1.2.5"
   iplayarr: &iplayarr-version "nikorag/iplayarr:v1.0.7"
   cleanuparr: &cleanuparr-version "ghcr.io/cleanuparr/cleanuparr:2.11.5"
   radarr: &radarr-version "lscr.io/linuxserver/radarr:7.0.3"
