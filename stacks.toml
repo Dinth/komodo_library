@@ -1103,7 +1103,7 @@ MCP_GATEWAY_AUTH_TOKEN=[[MCP_GATEWAY_AUTH_TOKEN]]
 [[stack]]
 name = "mediarr"
 description = """
-*arr media automation: Sonarr, Radarr, Lidarr (+ slskd/Soularr), Prowlarr, Bazarr (+ Whisper subtitles), qBittorrent/Prowlarr/Flaresolverr behind Gluetun VPN, Iplayarr, Cleanuparr, Seerr, SuggestArr, Sonobarr.
+*arr media automation: Sonarr, Radarr, Lidarr (+ slskd/Soularr), Prowlarr, Bazarr (+ Whisper subtitles), qBittorrent/Prowlarr/TRAWL behind Gluetun VPN, Iplayarr, Cleanuparr, Seerr, SuggestArr, Sonobarr.
 All at http://10.10.1.13:<port>
 Sonarr 8989 / Radarr 7878 / Lidarr 8686 / Prowlarr 9696 / Bazarr 6767
 qBittorrent 8008 / Iplayarr 4404 / Cleanuparr 11011 / slskd 5030 (Soulseek, behind Gluetun; Soularr feeds it Lidarr's missing albums)
