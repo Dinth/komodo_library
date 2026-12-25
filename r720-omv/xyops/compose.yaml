@@ -1,0 +1,179 @@
+x-versions:
+  xyops: &xyops-version "ghcr.io/pixlcore/xyops:v1.1.23"
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+name: xyops
+
+# TRIAL (2026-12-25). xyOps is "Cronicle v2": Cronicle v1 goes end-of-life on
+# 2026-12-31. This stack runs BESIDE r720-omv/cronicle with Cronicle's schedule
+# imported and its own scheduler PAUSED. Cronicle still runs every job.
+# Never enable this scheduler while the cronicle container is running: the
+# bank importers would run twice, and GoCardless allows 4 calls a day per
+# account.
+
+services:
+  xyops:
+    image: *xyops-version
+    container_name: xyops
+    # The conductor's permanent identity (XYOPS_masters must match). The bundled
+    # job runner connects back to it by this name.
+    hostname: xyops
+    init: true
+    ipc: private
+    restart: unless-stopped
+    working_dir: /opt/xyops
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # The image is built to run as root: at every start the conductor writes
+    # satellite/config.json into the image's own tree, and the job runner
+    # (xySat) rewrites it and keeps its pid, logs and job temp files next to
+    # it. So that directory is a RAM disk owned by this user, filled from the
+    # image at start (the read-only image mount below, then `command`). The
+    # copy always matches the image, so there is nothing to re-seed on an
+    # upgrade. Tested 2026-12-25: starts, the runner connects, jobs run as this
+    # uid with no capabilities.
+    user: "${DOCKER_PUID}:${DOCKER_PGID}"
+    command:
+      - bash
+      - -c
+      - cp -r /satsrc/. /opt/xyops/satellite/ && exec bash bin/container-start.sh
+    # Idle is ~100 MiB (conductor + runner). Both RAM disks count towards this.
+    mem_limit: 1G
+    environment:
+      TZ: "${TZ}"
+      XYOPS_masters: "xyops"
+      XYOPS_base_app_url: "http://10.10.1.13:5522"
+      # Run jobs inside this container, like Cronicle did.
+      XYOPS_xysat_local: "true"
+      # Cronicle plugin compatibility: accept job JSON without the `xy` marker
+      # and export JOB_* variables, so the imported events run unchanged.
+      XYOPS_satellite__config__cronicle: "true"
+      # No server monitoring: Prometheus covers the host, and this runner only
+      # sees its own container. Also avoids a metrics write every second.
+      XYOPS_satellite__config__quickmon_enabled: "false"
+      XYOPS_satellite__config__monitoring_enabled: "false"
+      # Node heap cap in MB (default 4096).
+      NODE_MAX_MEMORY: "512"
+      # Container log (and so Loki): errors only. The image default echoes
+      # most components, and Alloy's credential masking only knows the
+      # cronicle container. The full logs are in /opt/docker/xyops/logs.
+      XYOPS_echo: "Error error"
+      # The secret key is NOT set here: the first start generates one into
+      # conf/overrides.json (mode 600). Secret vaults cannot be decrypted
+      # without it, so /opt/docker/xyops/conf has to stay in the backup.
+      #
+      # ---- Job environment ------------------------------------------------
+      # Identical to r720-omv/cronicle/compose.yaml, which explains every
+      # block. xyOps passes the container environment to jobs, minus XYOPS_*.
+      PFSENSE_HOST: "10.10.0.1"
+      PFSENSE_USER: "${PFSENSE_BACKUP_USER}"
+      PFSENSE_PASS: "${PFSENSE_BACKUP_PASS}"
+      PFSENSE_BACKUP_ENC: "${PFSENSE_BACKUP_ENC}"
+      PFSENSE_BACKUP_DIR: "/pfsense-backups"
+      PFSENSE_BACKUP_KEEP: "30"
+      FIREFLY_URL: "http://10.10.1.13:4747"
+      FIREFLY_TOKEN_MICHAL: "${FIREFLYIII_MICHAL_ACCESS_TOKEN}"
+      FIREFLY_TOKEN_PAULINA: "${FIREFLYIII_PAULINA_ACCESS_TOKEN}"
+      GOCARDLESS_ID_MICHAL: "${FIREFLYIII_MICHAL_NORD_ID}"
+      GOCARDLESS_KEY_MICHAL: "${FIREFLYIII_MICHAL_NORD_KEY}"
+      GOCARDLESS_ID_PAULINA: "${FIREFLYIII_PAULINA_NORD_ID}"
+      GOCARDLESS_KEY_PAULINA: "${FIREFLYIII_PAULINA_NORD_KEY}"
+      FIREFLY_CONFIG_DIR_MICHAL: "/firefly_configs/michal"
+      FIREFLY_CONFIG_DIR_PAULINA: "/firefly_configs/paulina"
+      FIREFLY_LINK_WARN_DAYS: "14,3"
+      SIGNAL_API_URL: "http://10.10.1.13:3162/v2/send"
+      SIGNAL_PHONE_NUMBER: "${SIGNAL_BOT_NUMBER}"
+      SIGNAL_MICHAL_ID: "${SIGNAL_MICHAL_ID}"
+      SIGNAL_PAULINA_ID: "${SIGNAL_PAULINA_ID}"
+      BONDS_DB: "/bonds_data/bonds.db"
+      BONDS_VAULT: "Home"
+      BONDS_PUBLIC_URL: "https://bonds.${DOMAIN_NAME}"
+      NEXTCLOUD_URL: "http://10.10.1.13:1357"
+      NEXTCLOUD_CALDAV_PASSWORD_MICHAL: "${NEXTCLOUD_CALDAV_PASSWORD_MICHAL}"
+      NEXTCLOUD_CALDAV_PASSWORD_PAULINA: "${NEXTCLOUD_CALDAV_PASSWORD_PAULINA}"
+      NEXTCLOUD_CALENDARS: >-
+        michal/personal/calendar_michal.ics,
+        paulina/personal/calendar_paulina.ics
+      PRICEBUDDY_URL: "http://pricebuddy:80"
+      PRICEBUDDY_TOKEN_MICHAL: "${PRICEBUDDY_TOKEN_MICHAL}"
+      PRICEBUDDY_TOKEN_PAULINA: "${PRICEBUDDY_TOKEN_PAULINA}"
+      PRICEBUDDY_ACCOUNTS: >-
+        michal/pricebuddy_deals_michal.json,
+        paulina/pricebuddy_deals_paulina.json
+      BACKBLAZE_DATA: "/bzdata"
+      BACKBLAZE_VOLUME: "D:"
+      BACKBLAZE_MAX_BACKUP_AGE_HOURS: "168"
+    ports:
+      # Trial port. At cutover host port 3012 moves here (3012:5522), so
+      # existing links to Cronicle keep working.
+      - 5522:5522/tcp
+    volumes:
+      - /etc/timezone:/etc/timezone:ro
+      - /etc/localtime:/etc/localtime:ro
+      - /opt/docker/xyops/conf:/opt/xyops/conf
+      - /opt/docker/xyops/data:/opt/xyops/data
+      - /opt/docker/xyops/logs:/opt/xyops/logs
+      # Source for the job runner's RAM disk (see `user` above). Same image as
+      # the service, so the two cannot drift apart.
+      - type: image
+        source: *xyops-version
+        target: /satsrc
+        image:
+          subpath: opt/xyops/satellite
+      # The imported events call `node /opt/cronicle/data/scripts/<job>.js` and
+      # /opt/cronicle/plugins/pfsense-backup.sh. Mounting Cronicle's own
+      # folders at the same paths runs them unedited. Only the scripts folder,
+      # not the rest of cronicle_data: nothing here may write to the live
+      # Cronicle store. Two jobs therefore do not work in the trial:
+      # firefly_import_status (reads Cronicle's job history from that store)
+      # and monica_upcoming (keeps a state file beside it).
+      - /opt/docker/cronicle/cronicle_data/scripts:/opt/cronicle/data/scripts
+      - /opt/docker/cronicle/cronicle_plugins:/opt/cronicle/plugins:ro
+      - /Data/IT/pfsense-backups:/pfsense-backups
+      - /opt/docker/backblaze-personal-wine/backblaze_data/wine/drive_c/ProgramData/Backblaze/bzdata:/bzdata:ro
+      - /opt/docker/bonds/bonds/data:/bonds_data:ro
+      - /opt/docker/homepage/status:/status
+      - /Data/IT/filebrowser-data/users/michal/Michal-Documents/firefly_configurations:/firefly_configs/michal:ro
+      - /Data/IT/filebrowser-data/users/paulina/Paulina-Documents/firefly_configurations:/firefly_configs/paulina:ro
+    tmpfs:
+      # exec: the runner writes each job's script into its temp folder and
+      # executes it from there.
+      - /opt/xyops/satellite:uid=${DOCKER_PUID},gid=${DOCKER_PGID},exec,size=128m
+      - /opt/xyops/temp:uid=${DOCKER_PUID},gid=${DOCKER_PGID},exec,size=256m
+    networks:
+      - xyops
+      # Egress only, for pricebuddy_deals (see the cronicle stack).
+      - pricebuddy
+      # NOT on the fireflyiii network during the trial, on purpose: the eight
+      # bank importer events call http://fireflyiii_*_dataimporter:8080, which
+      # is only reachable there. Without it a stray click on "Run" cannot
+      # start an import. Add it back at cutover.
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:5522/api/app/ping"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 2m
+      start_interval: 5s
+    labels:
+      autoheal: "true"
+      wud.watch: "true"
+      wud.tag.include: '^v\d+\.\d+\.\d+$$'
+      wud.link.changelog: "https://github.com/pixlcore/xyops/releases/tag/v$${major}.$${minor}.$${patch}"
+      wud.display.name: "xyOps"
+      wud.display.icon: "sh:xyops"
+
+networks:
+  xyops:
+    name: xyops
+    driver: bridge
+  pricebuddy:
+    external: true
