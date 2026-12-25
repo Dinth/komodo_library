@@ -1,7 +1,8 @@
 x-versions:
   gluetun: &gluetun-version "qmcgaw/gluetun:v3.41.3"
   qbittorrent: &qbittorrent-version "lscr.io/linuxserver/qbittorrent:5.3.1"
-  flaresolverr: &flaresolverr-version "flaresolverr/flaresolverr:v3.5.2"
+  # Stay on the -baseline tags: the host CPU (Xeon E5-2630L v2) has no AVX2.
+  trawl: &trawl-version "ghcr.io/germondai/trawl:2.0.1-baseline"
   prowlarr: &prowlarr-version "lscr.io/linuxserver/prowlarr:3.2.1"
   seerr: &seerr-version "ghcr.io/seerr-team/seerr:v3.5.2"
   suggestarr: &suggestarr-version "ghcr.io/giuseppe99barchetta/suggestarr:v3.8.0"
@@ -34,8 +35,7 @@ services:
       - mediarr
     ports:
       - 9696:9696/tcp # Prowlarr
-      # Flaresolverr. PriceBuddy used this host port until 2026-12-25; it now
-      # has its own solver (pricebuddy-trawl).
+      # TRAWL (FlareSolverr-compatible API). Prowlarr uses it over localhost.
       - 8191:8191/tcp
       - 8008:8008/tcp # Qbittorrent
       - 5030:5030/tcp # slskd web UI
@@ -47,10 +47,11 @@ services:
       WIREGUARD_ADDRESSES: "${WIREGUARD_ADDRESSES}"
       WIREGUARD_PRIVATE_KEY: "${WIREGUARD_PRIVATE_KEY}"
       FIREWALL_VPN_INPUT_PORTS: "55062"
-      # Moved off the Netherlands on 2026-12-25: Cloudflare kept re-challenging
-      # that exit, so 1337x, EZTV and Uindex failed in both
-      # FlareSolverr and TRAWL.
-      SERVER_COUNTRIES: "Switzerland"
+      # Cloudflare refuses most AirVPN exits. Of 22 servers tried on 2026-12-25
+      # only Estonia passed 1337x, EZTV and Uindex (with TRAWL). AirVPN has one
+      # server there; if it is down use "Ireland" or "United Kingdom" (1337x
+      # and Uindex work there, EZTV doesn't).
+      SERVER_COUNTRIES: "Estonia"
       FIREWALL_OUTBOUND_SUBNETS: "10.10.0.0/16"
       # Health server on all interfaces (default is loopback only) so
       # Cleanuparr's connectivity check can probe http://gluetun:9999 and skip
@@ -967,66 +968,57 @@ services:
       # NVMe downloads, same path as qbittorrent (see there)
       - /srv/downloads:/nvme-downloads
   #############################################################################
-  # Flareresolverr (Networked via Gluetun)
-  # CAPTCHA resolver for Prowlarr
+  # TRAWL (Networked via Gluetun)
+  # Cloudflare solver for Prowlarr, FlareSolverr-compatible API on the same port
   #############################################################################
-  flaresolverr:
+  # Replaced FlareSolverr 3.5.2 on 2026-12-25, which could not solve 1337x from
+  # any exit tried. Prowlarr's proxy entry (http://localhost:8191, 120 s
+  # timeout) is unchanged.
+  trawl:
+    image: *trawl-version
+    container_name: trawl
+    ipc: private
+    shm_size: 1gb
+    restart: unless-stopped
+    user: "${DOCKER_PUID}:${DOCKER_PGID}"
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
-    # 3G, not 1G: FlareSolverr starts one headless Chrome per in-flight solve
-    # and each wants ~350-500 MB, so 1G served exactly one. A four-wide burst
-    # from Prowlarr on 2026-09-22 12:05 drove the queue to depth 4, the cgroup
-    # OOM killer took three chromium children (Chrome tags renderers
-    # oom_score_adj:300, so the RSS in the kill lines is misleadingly small)
-    # and every request failed with "Error starting Chrome: chrome not
-    # reachable" then a 60s timeout. Isolated solves never had a problem.
     mem_limit: 3G
-    # FlareSolverr's headless Chromium creates a throwaway profile under /tmp
-    # (org.chromium.Chromium.*) for every solve; without a tmpfs those land in
-    # the container's writable layer on the omv NVMe (~5 GB/day measured
-    # 2026-11-01). The tmpfs pages count against mem_limit (3G), but the
-    # profiles are small and deleted after each solve, so 512m is plenty.
-    # mode=1777 because the service runs as `user: flaresolverr`.
+    # HOME is /tmp and the browser profiles go there.
     tmpfs:
-      - /tmp:size=512m,mode=1777
+      - /tmp:size=1g,mode=1777,exec
+    network_mode: "service:gluetun"
+    depends_on:
+      gluetun:
+        condition: service_healthy
     environment:
-      # Seconds Chrome gets to reach each expected page state per attempt
-      # (new in 3.5.2, default 1). On a loaded host (r720 load avg 7-8) 1 s
-      # gives up early and restarts the whole challenge; 2026-11-19..21 saw
-      # 31 of 160 solves end in the 60 s timeout, mostly 1337x. Prowlarr's
-      # FlareSolverr proxy timeout was raised 60 -> 120 s the same day.
-      BROWSER_WAIT_TIMEOUT: "3"
-    command: ["/usr/local/bin/python","-u","/app/flaresolverr.py"]
-    container_name: flaresolverr
+      SESSION_CACHE_DRIVER: "memory"
+      BROWSER_POOL_SIZE: "1"
+      FLARESOLVERR_COOKIE_FALLBACK: "true"
+      # Prowlarr can query 1337x, EZTV and Uindex at once and a solve takes
+      # 15-45 s; the default 30 s queue wait would return HTTP 429. Stay below
+      # Prowlarr's 120 s.
+      BROWSER_ACQUIRE_TIMEOUT_MS: "110000"
     healthcheck:
-      test: ["CMD-SHELL", "/usr/local/bin/python -c 'import urllib.request; urllib.request.urlopen(\"http://127.0.0.1:8191/\")'"]
-      interval: 30s
+      test: ["CMD", "curl", "-sf", "--max-time", "5", "http://127.0.0.1:8191/health"]
+      interval: 60s
       timeout: 10s
-      start_period: 40s
-      retries: 5
-    entrypoint: ["/usr/bin/dumb-init","--"]
-    image: *flaresolverr-version
-    ipc: private
-    labels:
-      autoheal: "true"
-      wud.watch: "true"
-      wud.tag.include: '^v?\d+\.\d+\.\d+$$'
-      wud.link.changelog: 'https://github.com/FlareSolverr/FlareSolverr/releases/tag/v$${major}.$${minor}.$${patch}'
-      wud.display.name: "Flaresolverr"
-      wud.display.icon: "sh-flaresolverr"
+      retries: 3
+      start_period: 180s
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
-    network_mode: "service:gluetun"
-    depends_on:
-      gluetun:
-        condition: service_healthy
-    restart: unless-stopped
-    user: flaresolverr
+    labels:
+      autoheal: "true"
+      wud.watch: "true"
+      wud.tag.include: '^\d+\.\d+\.\d+-baseline$$'
+      wud.link.changelog: 'https://github.com/germondai/trawl/releases/tag/v$${major}.$${minor}.$${patch}'
+      wud.display.name: "TRAWL"
+      wud.display.icon: "sh-flaresolverr"
   #############################################################################
   # Radarr
   # Movie collection manager
