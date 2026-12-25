@@ -34,8 +34,8 @@ services:
       - mediarr
     ports:
       - 9696:9696/tcp # Prowlarr
-      # Flaresolverr. Also PriceBuddy's "FlareSolverr" scraper provider (set
-      # in its DB, not in git) calls this host port; keep it published.
+      # Flaresolverr. PriceBuddy used this host port until 2026-12-25; it now
+      # has its own solver (pricebuddy-trawl).
       - 8191:8191/tcp
       - 8008:8008/tcp # Qbittorrent
       - 5030:5030/tcp # slskd web UI
@@ -47,7 +47,10 @@ services:
       WIREGUARD_ADDRESSES: "${WIREGUARD_ADDRESSES}"
       WIREGUARD_PRIVATE_KEY: "${WIREGUARD_PRIVATE_KEY}"
       FIREWALL_VPN_INPUT_PORTS: "55062"
-      SERVER_COUNTRIES: "Netherlands"
+      # Moved off the Netherlands on 2026-12-25: Cloudflare kept re-challenging
+      # that exit, so 1337x, EZTV and Uindex failed in both
+      # FlareSolverr and TRAWL.
+      SERVER_COUNTRIES: "Switzerland"
       FIREWALL_OUTBOUND_SUBNETS: "10.10.0.0/16"
       # Health server on all interfaces (default is loopback only) so
       # Cleanuparr's connectivity check can probe http://gluetun:9999 and skip
