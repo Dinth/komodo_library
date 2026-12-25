@@ -97,11 +97,6 @@ services:
       # env var pins it: Laravel's dotenv is immutable, so a real environment
       # variable wins over the generated .env, and config:cache bakes this one.
       APP_KEY: "${PRICEBUDDY_APP_KEY}"
-      # config/database.php falls back to mysql, but config/queue.php's
-      # failed-job and batch stores fall back to `sqlite` when this is unset,
-      # so a failed job was never recorded (SQLiteDatabaseDoesNotExist, seen
-      # 2026-12-17). Upstream's own compose file doesn't set it either.
-      DB_CONNECTION: "mysql"
       DB_HOST: "pricebuddy-mariadb"
       DB_USERNAME: "pricebuddy"
       DB_PASSWORD: "${PRICEBUDDY_DB_PASS}"
