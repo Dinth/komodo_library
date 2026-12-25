@@ -50,6 +50,9 @@ services:
       TZ: "${TZ}"
       XYOPS_masters: "xyops"
       XYOPS_base_app_url: "http://10.10.1.13:5522"
+      # Same address for job scripts (notify_failure.js builds its job link
+      # from it): XYOPS_* variables are not passed on to jobs.
+      SCHEDULER_APP_URL: "http://10.10.1.13:5522"
       # Run jobs inside this container, like Cronicle did.
       XYOPS_xysat_local: "true"
       # Cronicle plugin compatibility: accept job JSON without the `xy` marker
@@ -131,9 +134,12 @@ services:
       # /opt/cronicle/plugins/pfsense-backup.sh. Mounting Cronicle's own
       # folders at the same paths runs them unedited. Only the scripts folder,
       # not the rest of cronicle_data: nothing here may write to the live
-      # Cronicle store. Two jobs therefore do not work in the trial:
-      # firefly_import_status (reads Cronicle's job history from that store)
-      # and monica_upcoming (keeps a state file beside it).
+      # Cronicle store. /opt/cronicle/data itself is xyOps' own folder for
+      # the small state files those scripts keep beside the scripts folder
+      # (GoCardless link cache, which link and token warnings were already
+      # sent). During the trial it holds copies; copy the live ones again at
+      # cutover, or the warnings go out a second time.
+      - /opt/docker/xyops/jobstate:/opt/cronicle/data
       - /opt/docker/cronicle/cronicle_data/scripts:/opt/cronicle/data/scripts
       - /opt/docker/cronicle/cronicle_plugins:/opt/cronicle/plugins:ro
       - /Data/IT/pfsense-backups:/pfsense-backups
