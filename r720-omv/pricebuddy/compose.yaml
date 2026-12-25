@@ -4,6 +4,8 @@ x-versions:
   # (EOL June 2029); MARIADB_AUTO_UPGRADE below runs mariadb-upgrade itself.
   mariadb: &mariadb-version "mariadb:12.3.4"
   scraper: &scraper-version "jez500/seleniumbase-scrapper:v1.0.1"
+  # Stay on the -baseline tags: the host CPU (Xeon E5-2630L v2) has no AVX2.
+  trawl: &trawl-version "ghcr.io/germondai/trawl:2.0.1-baseline"
 
 x-logging: &default-logging
   driver: "json-file"
@@ -108,12 +110,13 @@ services:
       APP_USER_PASSWORD: "${PRICEBUDDY_ADMIN_PASS}"
       SCRAPER_BASE_URL: "http://pricebuddy-scraper:3000"
       # Not configured here: the "FlareSolverr" scraper provider (Settings >
-      # Scraping, key custom_fetch_api) lives in the DB. It calls the mediarr
-      # stack's FlareSolverr through the host's published port 8191, with
-      # maxTimeout 120 s and one named session that keeps cf_clearance.
-      # Cloudflare-blocked stores use it: Hive, Firestorm, HMV, RobotShop
-      # (2026-12-17). Its exit is AirVPN Amsterdam, so Blackwell's, which then
-      # shows euros, must stay off it.
+      # Scraping, key custom_fetch_api) lives in the DB. Its address should be
+      # http://pricebuddy-trawl:8191/v1 (service below), no longer the mediarr
+      # stack's FlareSolverr on the host's port 8191. It uses maxTimeout 120 s
+      # and one named session that keeps cf_clearance. Cloudflare-blocked
+      # stores use it: Hive, Firestorm, HMV, RobotShop (2026-12-17). Its exit
+      # is the home connection, so stores no longer show euro prices as they
+      # did through the old Amsterdam VPN exit.
       AFFILIATE_ENABLED: "false"
       ASSET_URL: "https://prices.${DOMAIN_NAME}"
       APP_URL: "https://prices.${DOMAIN_NAME}"
@@ -332,6 +335,51 @@ services:
       # log up to the tag (three-part, the form its tags take now).
       wud.link.changelog: 'https://github.com/jez500/seleniumbase-scrapper/commits/v$${major}.$${minor}.$${patch}'
       wud.display.name: 'Pricebuddy Scrapper'
+      wud.display.icon: 'sh:pricebuddy'
+
+  # FlareSolverr-compatible Cloudflare solver, used only by pricebuddy. It is
+  # deliberately not behind gluetun: on 2026-12-25 Hive and RobotShop loaded
+  # 4/4 from the home connection and 0/4 through the AirVPN exit.
+  pricebuddy-trawl:
+    image: *trawl-version
+    container_name: pricebuddy-trawl
+    hostname: pricebuddy-trawl
+    ipc: private
+    shm_size: 1gb
+    restart: unless-stopped
+    # The image defaults to root but supports any numeric UID.
+    user: "${DOCKER_PUID}:${DOCKER_PGID}"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 3G
+    # HOME is /tmp; the browser profiles go there.
+    tmpfs:
+      - /tmp:size=1g,mode=1777,exec
+    environment:
+      # Sessions stay in memory, so no Redis is needed.
+      SESSION_CACHE_DRIVER: "memory"
+      BROWSER_POOL_SIZE: "1"
+      FLARESOLVERR_COOKIE_FALLBACK: "true"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "--max-time", "5", "http://127.0.0.1:8191/health"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      # The browser launch can be slow when the host is loaded.
+      start_period: 180s
+    # No ports and no Traefik labels: the API has no authentication, so it must
+    # stay reachable only inside this network.
+    networks:
+      - pricebuddy
+    logging: *default-logging
+    labels:
+      autoheal: "true"
+      wud.watch: "true"
+      wud.tag.include: '^\d+\.\d+\.\d+-baseline$$'
+      wud.link.changelog: 'https://github.com/germondai/trawl/releases/tag/v$${major}.$${minor}.$${patch}'
+      wud.display.name: 'Pricebuddy TRAWL'
       wud.display.icon: 'sh:pricebuddy'
 
 networks:
