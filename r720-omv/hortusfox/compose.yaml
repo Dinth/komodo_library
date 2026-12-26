@@ -1,6 +1,6 @@
 x-versions:
   mariadb: &mariadb-version "mariadb:12.3.4"
-  hortusfox: &hortusfox-version "ghcr.io/danielbrendel/hortusfox-web:v6.4"
+  hortusfox: &hortusfox-version "ghcr.io/danielbrendel/hortusfox-web:v6.5"
 
 x-logging: &default-logging
   driver: "json-file"
