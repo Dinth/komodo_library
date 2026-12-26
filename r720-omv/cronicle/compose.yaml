@@ -9,6 +9,13 @@ x-logging: &default-logging
 
 name: cronicle
 
+# RETIRED 2026-12-26: r720-omv/xyops runs the schedule now (Cronicle v1 is
+# end-of-life on 2026-12-31). The container is stopped and must stay stopped
+# while xyOps' scheduler is enabled: two schedulers would run the bank
+# importers twice (GoCardless allows 4 calls a day per account). Kept only as
+# a way back; delete this stack once xyOps has proven itself. xyOps still
+# mounts cronicle_data/scripts and cronicle_plugins from this stack's folder.
+
 services:
   cronicle:
     image: *cronicle-version
