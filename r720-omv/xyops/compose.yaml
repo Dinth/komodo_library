@@ -15,6 +15,16 @@ name: xyops
 # the bank importers would run twice, and GoCardless allows 4 calls a day per
 # account. Both stacks want host port 3012, which keeps that from happening
 # by accident.
+#
+# Login is Authelia only (since 2026-12-26): https://xyops.${DOMAIN_NAME} goes
+# through Traefik, and xyOps signs in whoever the Remote-* headers name. That
+# part is NOT in this file: it is conf/sso.json on the server (trusted-header
+# SSO, admin for the Authelia group "admins", headers accepted only from the
+# traefik-internal subnet), plus an Authelia access rule that lets only that
+# group reach this address. Local password login is off while SSO is on. If
+# Authelia or Traefik is down: set "enabled": false in conf/sso.json, restart
+# the container and use http://127.0.0.1:3012 through an SSH tunnel. API keys
+# are not affected by any of this.
 
 services:
   xyops:
@@ -49,10 +59,10 @@ services:
     environment:
       TZ: "${TZ}"
       XYOPS_masters: "xyops"
-      XYOPS_base_app_url: "http://10.10.1.13:3012"
+      XYOPS_base_app_url: "https://xyops.${DOMAIN_NAME}"
       # Same address for job scripts (notify_failure.js builds its job link
       # from it): XYOPS_* variables are not passed on to jobs.
-      SCHEDULER_APP_URL: "http://10.10.1.13:3012"
+      SCHEDULER_APP_URL: "https://xyops.${DOMAIN_NAME}"
       # Run jobs inside this container, like Cronicle did.
       XYOPS_xysat_local: "true"
       # Cronicle plugin compatibility: accept job JSON without the `xy` marker
@@ -120,9 +130,11 @@ services:
       BACKBLAZE_VOLUME: "D:"
       BACKBLAZE_MAX_BACKUP_AGE_HOURS: "168"
     ports:
-      # Cronicle's old host port, so existing links keep working. xyOps
-      # itself listens on 5522.
-      - 3012:5522/tcp
+      # This host only: the web UI is reached through Traefik (labels below).
+      # Kept on Cronicle's old port for API calls with a key from the server
+      # itself, and because it stops the cronicle container from starting
+      # beside this one. xyOps itself listens on 5522.
+      - 127.0.0.1:3012:5522/tcp
     volumes:
       - /etc/timezone:/etc/timezone:ro
       - /etc/localtime:/etc/localtime:ro
@@ -165,6 +177,15 @@ services:
       # The eight bank importer events call
       # http://fireflyiii_*_dataimporter:8080, which is only reachable here.
       - fireflyiii
+      # Traefik reaches the UI over this network, not the shared `traefik`
+      # one, on purpose: xyOps believes the Remote-* login headers of any
+      # peer on the subnet listed in conf/sso.json, and on the shared network
+      # every other app could send them. Here the only other member is
+      # Traefik, which strips those headers from clients and sets them from
+      # Authelia's answer. Do not attach anything else to traefik-internal.
+      # If that network is ever recreated with another subnet, xyOps answers
+      # "IP address is not allowed": update the whitelist in conf/sso.json.
+      - traefik-internal
     logging: *default-logging
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:5522/api/app/ping"]
@@ -180,6 +201,18 @@ services:
       wud.link.changelog: "https://github.com/pixlcore/xyops/releases/tag/v$${major}.$${minor}.$${patch}"
       wud.display.name: "xyOps"
       wud.display.icon: "sh:xyops"
+      traefik.enable: "true"
+      traefik.docker.network: "traefik-internal"
+      traefik.http.routers.xyops.rule: "Host(`xyops.${DOMAIN_NAME}`)"
+      traefik.http.routers.xyops.entrypoints: "websecure"
+      traefik.http.routers.xyops.tls: "true"
+      traefik.http.routers.xyops.tls.certresolver: "letsencrypt"
+      traefik.http.routers.xyops.tls.domains[0].main: "${DOMAIN_NAME}"
+      traefik.http.routers.xyops.tls.domains[0].sans: "*.${DOMAIN_NAME}"
+      # lan-only: home LAN and Tailscale. A job scheduler that holds the bank
+      # and backup credentials has no business being reachable from outside.
+      traefik.http.routers.xyops.middlewares: "secHeaders@file,authelia-auth@docker,lan-only@file"
+      traefik.http.services.xyops.loadbalancer.server.port: "5522"
 
 networks:
   xyops:
@@ -188,4 +221,6 @@ networks:
   pricebuddy:
     external: true
   fireflyiii:
+    external: true
+  traefik-internal:
     external: true

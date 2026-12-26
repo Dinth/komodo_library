@@ -1975,9 +1975,9 @@ DOCKER_SOCKET_GID=131
 [[stack]]
 name = "xyops"
 description = """
-Job scheduler, successor of Cronicle (Cronicle v2). TRIAL beside cronicle:
-schedule imported, scheduler PAUSED - never enable it while cronicle runs.
-Web UI: http://10.10.1.13:5522"""
+Job scheduler, successor of Cronicle (Cronicle v2). Runs every scheduled job
+since 2026-12-26 - never start the cronicle container beside it.
+Web UI: https://xyops.<domain> (Authelia login, LAN and Tailscale only)"""
 tags = ["stacks"]
 [stack.config]
 server = "r720-omv"
