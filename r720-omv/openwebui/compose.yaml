@@ -24,7 +24,7 @@ x-versions:
   # stopped publishing), so pin what actually runs.
   comfyui: &comfyui-version "ghcr.io/ai-dock/comfyui:v2-cuda-12.1.1-base-22.04-v0.2.7"
   comfyui-idle: &comfyui-idle-version "curlimages/curl:8.24.0"
-  crawl4ai: &crawl4ai-version "unclecode/crawl4ai:0.9.6"
+  crawl4ai: &crawl4ai-version "unclecode/crawl4ai:0.9.7"
   # Upstream releases almost daily.
   cliproxyapi: &cliproxyapi-version "eceasy/cli-proxy-api:v8.1.31"
   # Prebuilt Debian image (bash/git/curl + the web dashboard bundle). The
