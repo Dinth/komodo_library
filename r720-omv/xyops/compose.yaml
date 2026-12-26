@@ -68,6 +68,12 @@ services:
       # most components, and Alloy's credential masking only knows the
       # cronicle container. The full logs are in /opt/docker/xyops/logs.
       XYOPS_echo: "Error error"
+      # Settings made in the app (Admin -> Configuration, or the API) are not
+      # here either: they live in conf/overrides.json on the server. As of
+      # 2026-12-26: mail through the Workspace relay (no login), at most 50
+      # mails a day, marketplace off, no "snapshot on error" default (needs
+      # the monitoring that is switched off above), critical system errors
+      # mailed to michal.
       # The secret key is NOT set here: the first start generates one into
       # conf/overrides.json (mode 600). Secret vaults cannot be decrypted
       # without it, so /opt/docker/xyops/conf has to stay in the backup.
