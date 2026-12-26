@@ -9,12 +9,12 @@ x-logging: &default-logging
 
 name: xyops
 
-# TRIAL (2026-12-25). xyOps is "Cronicle v2": Cronicle v1 goes end-of-life on
-# 2026-12-31. This stack runs BESIDE r720-omv/cronicle with Cronicle's schedule
-# imported and its own scheduler PAUSED. Cronicle still runs every job.
-# Never enable this scheduler while the cronicle container is running: the
-# bank importers would run twice, and GoCardless allows 4 calls a day per
-# account.
+# xyOps is "Cronicle v2" (Cronicle v1 went end-of-life on 2026-12-31). It took
+# over the schedule from r720-omv/cronicle on 2026-12-26 and runs every job.
+# Never start the cronicle container again while this scheduler is enabled:
+# the bank importers would run twice, and GoCardless allows 4 calls a day per
+# account. Both stacks want host port 3012, which keeps that from happening
+# by accident.
 
 services:
   xyops:
@@ -49,10 +49,10 @@ services:
     environment:
       TZ: "${TZ}"
       XYOPS_masters: "xyops"
-      XYOPS_base_app_url: "http://10.10.1.13:5522"
+      XYOPS_base_app_url: "http://10.10.1.13:3012"
       # Same address for job scripts (notify_failure.js builds its job link
       # from it): XYOPS_* variables are not passed on to jobs.
-      SCHEDULER_APP_URL: "http://10.10.1.13:5522"
+      SCHEDULER_APP_URL: "http://10.10.1.13:3012"
       # Run jobs inside this container, like Cronicle did.
       XYOPS_xysat_local: "true"
       # Cronicle plugin compatibility: accept job JSON without the `xy` marker
@@ -114,9 +114,9 @@ services:
       BACKBLAZE_VOLUME: "D:"
       BACKBLAZE_MAX_BACKUP_AGE_HOURS: "168"
     ports:
-      # Trial port. At cutover host port 3012 moves here (3012:5522), so
-      # existing links to Cronicle keep working.
-      - 5522:5522/tcp
+      # Cronicle's old host port, so existing links keep working. xyOps
+      # itself listens on 5522.
+      - 3012:5522/tcp
     volumes:
       - /etc/timezone:/etc/timezone:ro
       - /etc/localtime:/etc/localtime:ro
@@ -137,8 +137,7 @@ services:
       # Cronicle store. /opt/cronicle/data itself is xyOps' own folder for
       # the small state files those scripts keep beside the scripts folder
       # (GoCardless link cache, which link and token warnings were already
-      # sent). During the trial it holds copies; copy the live ones again at
-      # cutover, or the warnings go out a second time.
+      # sent), carried over from Cronicle's data folder at the cutover.
       - /opt/docker/xyops/jobstate:/opt/cronicle/data
       - /opt/docker/cronicle/cronicle_data/scripts:/opt/cronicle/data/scripts
       - /opt/docker/cronicle/cronicle_plugins:/opt/cronicle/plugins:ro
@@ -157,10 +156,9 @@ services:
       - xyops
       # Egress only, for pricebuddy_deals (see the cronicle stack).
       - pricebuddy
-      # NOT on the fireflyiii network during the trial, on purpose: the eight
-      # bank importer events call http://fireflyiii_*_dataimporter:8080, which
-      # is only reachable there. Without it a stray click on "Run" cannot
-      # start an import. Add it back at cutover.
+      # The eight bank importer events call
+      # http://fireflyiii_*_dataimporter:8080, which is only reachable here.
+      - fireflyiii
     logging: *default-logging
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:5522/api/app/ping"]
@@ -182,4 +180,6 @@ networks:
     name: xyops
     driver: bridge
   pricebuddy:
+    external: true
+  fireflyiii:
     external: true
