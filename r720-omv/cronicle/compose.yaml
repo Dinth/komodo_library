@@ -60,6 +60,10 @@ services:
       # only finished jobs and errors to Loki, with credentials removed. Grafana's
       # Firefly*ImportJobMissing alerts count those "Job completed successfully"
       # lines: "Error error" alone (2026-12-07..20) made them fire falsely.
+      # 2026-12-26: that Alloy block was removed with the retirement. Starting
+      # this container again without it sends job lines to Loki with the
+      # importer secrets in them; the old block is in
+      # /opt/docker/loki-promtail/config.alloy.bak-20261226-cronicle-block.
       CRONICLE_echo: "Cronicle Error error"
       CRONICLE_foreground: "1"
       CRONICLE_base_app_url: "http://10.10.1.13:3012"

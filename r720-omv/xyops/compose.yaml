@@ -75,8 +75,8 @@ services:
       # Node heap cap in MB (default 4096).
       NODE_MAX_MEMORY: "512"
       # Container log (and so Loki): errors only. The image default echoes
-      # most components, and Alloy's credential masking only knows the
-      # cronicle container. The full logs are in /opt/docker/xyops/logs.
+      # most components, and nothing masks credentials in container logs on
+      # the way to Loki. The full logs are in /opt/docker/xyops/logs.
       XYOPS_echo: "Error error"
       # Settings made in the app (Admin -> Configuration, or the API) are not
       # here either: they live in conf/overrides.json on the server. As of
