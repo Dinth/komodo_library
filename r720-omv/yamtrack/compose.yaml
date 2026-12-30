@@ -1,5 +1,5 @@
 x-versions:
-  yamtrack: &yamtrack-version "ghcr.io/fuzzygrim/yamtrack:0.26.3"
+  yamtrack: &yamtrack-version "ghcr.io/fuzzygrim/yamtrack:0.27.0"
   postgres: &postgres-version "postgres:18.7-alpine"
   valkey: &valkey-version "docker.io/valkey/valkey:9.2.2-alpine"
 
@@ -59,6 +59,8 @@ services:
       WEB_CONCURRENCY: "5"
       TMDB_NSFW: "true"
       MAL_NSFW: "true"
+      # Own switch since 0.27.0; MangaUpdates used to follow MAL_NSFW.
+      MU_NSFW: "true"
       IGDB_NSFW: "true"
       # Trakt refuses the client ID built into Yamtrack (403 on every call,
       # even public ones; nothing imported since 2026-07-19), so the import
