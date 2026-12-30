@@ -1,5 +1,5 @@
 x-versions:
-  gluetun: &gluetun-version "qmcgaw/gluetun:v3.41.3"
+  gluetun: &gluetun-version "qmcgaw/gluetun:v3.41.4"
   qbittorrent: &qbittorrent-version "lscr.io/linuxserver/qbittorrent:5.3.2"
   # Stay on the -baseline tags: the host CPU (Xeon E5-2630L v2) has no AVX2.
   trawl: &trawl-version "ghcr.io/germondai/trawl:2.0.1-baseline"
@@ -86,7 +86,7 @@ services:
     labels:
       wud.watch: "true"
       wud.tag.include: '^v?\d+\.\d+\.\d+$$'
-      wud.link.changelog: 'https://github.com/qdm12/gluetun/releases/tag/v$${major}.$${minor}.$${patch}'
+      wud.link.changelog: 'https://github.com/passteque/gluetun/releases/tag/v$${major}.$${minor}.$${patch}'
       wud.display.name: "Gluetun"
       wud.display.icon: "sh-gluetun"
 
