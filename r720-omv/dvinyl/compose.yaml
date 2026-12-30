@@ -1,5 +1,5 @@
 x-versions:
-  dvinyl: &dvinyl-version "ghcr.io/kyonew/dvinyl:4.0.1"
+  dvinyl: &dvinyl-version "ghcr.io/kyonew/dvinyl:4.1.0"
 
 x-logging: &default-logging
   driver: "json-file"
@@ -10,54 +10,6 @@ x-logging: &default-logging
 services:
   dvinyl:
     image: *dvinyl-version
-    # Start-time patch: console tabs for the Games collection. DVinyl only
-    # offers the navbar shortcuts its plugins declare (for games: format tabs
-    # like Collector/Limited), so this adds four to the games plugin, after
-    # "Video Games". Each opens the collection with its platform filter set to
-    # a group of platforms: comma-separated, exact names as DVinyl stores them
-    # (IGDB's wording - copy them from the collection's platform menu). Pick
-    # the tabs in Personalisation for the collection. Also counts a tab as the
-    # current page only when the platform filter matches too, so "Video Games"
-    # and a console tab aren't highlighted together. Idempotent across
-    # restarts; on an anchor miss it logs a WARNING and starts unpatched (the
-    # console tabs drop out of the navbar, nothing else changes).
-    # Revert: delete this entrypoint block.
-    entrypoint:
-      - /bin/sh
-      - -c
-      - |
-        node - <<'EOF'
-        const fs = require("fs");
-        const tabs = [
-          ["game_console_switch", "Switch", ["Nintendo Switch", "Nintendo Switch 2"]],
-          ["game_console_playstation", "PlayStation", ["PlayStation", "PlayStation 2",
-            "PlayStation 3", "PlayStation 4", "PlayStation 5", "PlayStation Portable",
-            "PlayStation Vita"]],
-          ["game_console_nintendo", "Other Nintendo", ["Nintendo Entertainment System",
-            "Family Computer Disk System", "Super Nintendo Entertainment System",
-            "Nintendo 64", "Nintendo GameCube", "Wii", "Wii U", "Game Boy",
-            "Game Boy Color", "Game Boy Advance", "Nintendo DS", "Nintendo 3DS"]],
-          ["game_console_computers", "Computers", ["PC (Microsoft Windows)", "DOS",
-            "Amiga", "Amiga CD32", "Commodore C64/128/MAX", "ZX Spectrum", "Atari 8-bit"]],
-        ];
-        const patch = (file, anchor, replacement, marker) => {
-          const s = fs.readFileSync(file, "utf8");
-          if (s.includes(marker)) return console.log("console tabs patch: already patched", file);
-          if (s.split(anchor).length !== 2) {
-            return console.log("WARNING: console tabs patch anchor not found in", file, "- running UNPATCHED");
-          }
-          fs.writeFileSync(file, s.replace(anchor, () => replacement));
-          console.log("console tabs patch: patched", file);
-        };
-        const entries = tabs.map(([id, label, platforms]) => JSON.stringify({ id, label,
-          url: "/collection?type=games&platform=" + platforms.map(encodeURIComponent).join(",") }));
-        const games = "url: '/collection?type=games' },";
-        patch("/app/plugins/games/index.ts", games, games + " " + entries.join(", ") + ",",
-          "game_console_");
-        patch("/app/views/partials/shell/nav-shortcuts.ejs", "['type', 'format'].every",
-          "['type', 'format', 'platform'].every", "'format', 'platform'");
-        EOF
-        exec node --import tsx app.ts
     container_name: dvinyl
     hostname: dvinyl
     ipc: private
@@ -78,9 +30,6 @@ services:
     mem_limit: 1G
     environment:
       TZ: "${TZ}"
-      # Upstream CMD is `node --import tsx app.ts`, exec'd by the entrypoint
-      # above - keep the two in step on upgrades.
-      #
       # The data lives in data/dvinyl.sqlite since the 4.0 move (2026-11-20).
       # The old MongoDB was retired 2026-12-06; its files are kept in
       # /opt/docker/dvinyl/mongo_data for now (DVINYL_DB_PASS opens them).
@@ -139,7 +88,10 @@ services:
       TWITCH_CLIENT_SECRET: "${IGDB_CLIENT_SECRET}"
       # Retro games - ScreenScraper runs on the developer pair baked into the
       # image. The member login (the screenscraper.fr account, shared with
-      # RomM) only raises the daily quota. DVinyl sends it only when both are
+      # RomM) raises the daily quota, and the 3D game boxes need it: since 4.1
+      # DVinyl looks every game up in the background, up to 70% of the day's
+      # quota (off switch: the games module's settings, per collection).
+      # DVinyl sends the login only when both are
       # non-empty, so an empty ROMM_SCREENSCRAPER_PASS leaves it off - but a
       # WRONG password makes every lookup fail.
       SCREENSCRAPER_USER: "dinth"
@@ -178,7 +130,8 @@ services:
       # consistent (the app holds it with an exclusive lock), and Backrest's
       # dump hook only covers database containers, so the scheduled ZIP
       # backup is what restores cleanly: Instance admin > Backup, on since
-      # 2026-12-06, daily, 7 kept, picked up by the 12:45 restic run.
+      # 2026-12-06, daily, 7 kept, picked up by the 12:45 restic run. The ZIPs
+      # include the uploads, so the 3D box prints (4.1) make them much bigger.
       # Created root-owned by Docker on first deploy, like uploads - don't
       # pre-create it.
       - /opt/docker/dvinyl/data:/app/data
