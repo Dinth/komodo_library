@@ -1,6 +1,6 @@
 x-versions:
   socket-proxy: &socket-proxy-version "wollomatic/socket-proxy:1.14.0"
-  wud: &wud-version "getwud/wud:9.11.0"
+  wud: &wud-version "getwud/wud:9.12.0"
 
 x-logging: &default-logging
   driver: "json-file"
@@ -96,18 +96,35 @@ services:
       # Cool-down: only report a release once its image is 1.5 days old, so
       # quick follow-up patches (e.g. 9.0.0 -> 9.0.2 within a day) collapse
       # into one notification. Per-container override: wud.watch.delay.
-      # WUD ages only the NEWEST tag: a project releasing faster than the
-      # delay never alerts (3d hid Firefly 6.7.10-6.7.15 for a week). With two
-      # scans a day, 1.5d means reported 1.5 to 2 days after the image was
-      # built. Decimals are fine; an unparseable value silently means NO delay.
+      # With two scans a day, 1.5d means reported 1.5 to 2 days after the image
+      # was built. Decimals are fine; an unparseable value silently means NO
+      # delay.
       WUD_WATCHER_R720OMV_DELAY: "1.5d"
       WUD_WATCHER_R230NIXOS_DELAY: "1.5d"
+      # Major versions wait a week, so x.0.0 gets its first fixes before it is
+      # reported.
+      WUD_WATCHER_R720OMV_DELAYMAJOR: "7d"
+      WUD_WATCHER_R230NIXOS_DELAYMAJOR: "7d"
+      # matured: report the newest tag that has already passed its cool-down.
+      # The default (latest) ages only the NEWEST tag, so a project releasing
+      # faster than the delay never alerted (3d hid Firefly 6.7.10-6.7.15 for a
+      # week; nextcloud-mcp and cliproxyapi were stuck most of December 2026).
+      WUD_WATCHER_R720OMV_DELAYSTRATEGY: "matured"
+      WUD_WATCHER_R230NIXOS_DELAYSTRATEGY: "matured"
+      # Tags checked per container before giving up (default 20): nextcloud-mcp
+      # alone can publish more than 20 releases in 1.5 days.
+      WUD_WATCHER_R720OMV_DELAYMAXCANDIDATES: "40"
       WUD_SERVER_FEATURE_DELETE: "false"
       WUD_LOG_LEVEL: "info"
       # /metrics (wud_containers{update_available}) is scraped by Prometheus
       # for the ZeroClaw morning brief's "updates due" line. It always needs
       # auth: Prometheus sends a read-only WUD personal API token.
       WUD_PROMETHEUS_ENABLED: "true"
+      # MCP server at /mcp for update reviews from Claude Code. Inspection tools
+      # only; it takes a WUD personal API token (Bearer), never the browser
+      # session, and the wud router keeps it LAN/Tailscale-only.
+      WUD_MCP_ENABLED: "true"
+      WUD_MCP_MODE: "readonly"
       # Registry keys are WUD_REGISTRY_<TYPE>_<NAME>_<KEY>; without the NAME
       # segment WUD registers empty registries called "login"/"token" and
       # stays anonymous (100 pulls / 6h instead of 200).
