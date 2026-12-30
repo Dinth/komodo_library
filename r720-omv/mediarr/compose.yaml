@@ -5,7 +5,7 @@ x-versions:
   trawl: &trawl-version "ghcr.io/germondai/trawl:2.0.1-baseline"
   prowlarr: &prowlarr-version "lscr.io/linuxserver/prowlarr:3.2.1"
   seerr: &seerr-version "ghcr.io/seerr-team/seerr:v3.5.2"
-  suggestarr: &suggestarr-version "ghcr.io/giuseppe99barchetta/suggestarr:v3.8.0"
+  suggestarr: &suggestarr-version "ghcr.io/giuseppe99barchetta/suggestarr:v3.10.0"
   sonobarr: &sonobarr-version "ghcr.io/dodelidoo-labs/sonobarr:0.13.0"
   # Bumping this tag requires re-diffing bazarr/whisperai.py against the new
   # image (patched copy is bind-mounted over upstream's whisper provider).
