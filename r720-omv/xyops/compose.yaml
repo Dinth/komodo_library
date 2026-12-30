@@ -1,5 +1,5 @@
 x-versions:
-  xyops: &xyops-version "ghcr.io/pixlcore/xyops:v1.1.23"
+  xyops: &xyops-version "ghcr.io/pixlcore/xyops:v1.1.28"
 
 x-logging: &default-logging
   driver: "json-file"
