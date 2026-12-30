@@ -9,7 +9,7 @@ x-versions:
   # Pinned and watched by WUD since 2026-12-07. On :latest with Komodo
   # auto_update it was redeployed 20 times in 30 days and each restart cut
   # ZeroClaw's session.
-  nextcloud-mcp: &nextcloud-mcp-version "ghcr.io/cbcoutinho/nextcloud-mcp-server:0.282.0"
+  nextcloud-mcp: &nextcloud-mcp-version "ghcr.io/cbcoutinho/nextcloud-mcp-server:0.282.1"
   postgres: &postgres-version "postgres:18.7-alpine"
 
 x-logging: &default-logging
