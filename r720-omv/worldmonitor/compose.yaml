@@ -4,14 +4,12 @@
 # own on a self-hosted install), except /api/ from LAN and Tailscale, see the
 # worldmonitor-api router.
 #
-# The release number appears FOUR times below (three images + the seeder's
-# source download) and all four change together: the seed scripts must come
-# from the same release as the images.
+# The release number appears three times below and all three change together: the
+# seed scripts and the relay must come from the same release as the app.
 x-versions:
-  worldmonitor: &worldmonitor-version "ghcr.io/koala73/worldmonitor-selfhosted:2.11.11"
-  worldmonitor-relay: &worldmonitor-relay-version "ghcr.io/koala73/worldmonitor-ais-relay:2.11.11"
-  worldmonitor-redis-rest: &worldmonitor-redis-rest-version "ghcr.io/koala73/worldmonitor-redis-rest:2.11.11"
-  worldmonitor-release: &worldmonitor-release "2.11.11"
+  worldmonitor: &worldmonitor-version "ghcr.io/koala73/worldmonitor-selfhosted:2.11.12"
+  worldmonitor-redis-rest: &worldmonitor-redis-rest-version "ghcr.io/koala73/worldmonitor-redis-rest:2.11.12"
+  worldmonitor-seeders: &worldmonitor-seeders-version "ghcr.io/koala73/worldmonitor-seeders:2.11.12"
   valkey: &valkey-version "docker.io/valkey/valkey:9.2.2-alpine"
 
 x-logging: &default-logging
@@ -49,6 +47,8 @@ services:
       RELAY_SHARED_SECRET: "${WORLDMONITOR_RELAY_SHARED_SECRET}"
       # Lets the relay and the seeder read this install's own news digest.
       WORLDMONITOR_RELAY_KEY: "${WORLDMONITOR_RELAY_KEY}"
+      # Key for the built-in MCP server at /api/mcp (header X-WorldMonitor-Key).
+      WORLDMONITOR_VALID_KEYS: "${WORLDMONITOR_VALID_KEYS}"
       # No paid "desktop key" here: with this off, nothing is ever forwarded to
       # the World Monitor cloud and the Settings entry for it is hidden.
       WORLDMONITOR_SELFHOST_RELAY: "off"
@@ -141,8 +141,15 @@ services:
 
   # Live feeds the dashboard cannot fetch on demand (markets, conflict events,
   # news digest warm-up, ship tracking once an AISStream key is added).
+  #
+  # Runs from the seeders image, which holds the same scripts: upstream's own
+  # worldmonitor-ais-relay image has 129 layers since 2.11.12 and Docker's
+  # overlay2 stops at 128 ("max depth exceeded"). Two things are not in the
+  # seeders image: data/ (English names for the Israeli siren alerts), mounted
+  # below, and curl, used only for OREF, which refuses non-Israeli addresses.
   worldmonitor-ais-relay:
-    image: *worldmonitor-relay-version
+    image: *worldmonitor-seeders-version
+    command: ["node", "scripts/ais-relay.cjs"]
     container_name: worldmonitor-ais-relay
     hostname: worldmonitor-ais-relay
     ipc: private
@@ -163,9 +170,17 @@ services:
       # Read the news digest from this install, not from the project's cloud.
       API_BASE_URL: "http://worldmonitor:8080"
       WORLDMONITOR_RELAY_KEY: "${WORLDMONITOR_RELAY_KEY}"
+      # Nothing here reads the notification queue, so do not fill it.
+      RELAY_NOTIFICATIONS_ENABLED: "false"
       # No OLLAMA_* here on purpose: with it the relay sends every headline
       # batch to the model each 15 minutes to label it. Left on the built-in
       # keyword labels so the GPU stays free for people.
+    configs:
+      - source: worldmonitor-inventory-facts
+        target: /app/scripts/shared/inventory-facts.generated.json
+    volumes:
+      # The data/ folder of the World Monitor source tree, copied from 2.11.12.
+      - /opt/docker/worldmonitor/relay-data:/app/data:ro
     depends_on:
       worldmonitor-redis-rest:
         condition: service_healthy
@@ -286,21 +301,17 @@ services:
       wud.tag.include: '^\d+\.\d+\.\d+\-alpine$$'
       wud.link.changelog: 'https://github.com/valkey-io/valkey/releases/tag/$${major}.$${minor}.$${patch}'
 
-  # Fills the panels. Upstream's ~300 seed scripts are meant to run on the
-  # host with Node.js 24 from a source checkout, on a timer; the published
-  # images do not contain them and the host has no Node.js. This is the relay
-  # image (same Node.js, the scripts' npm packages already inside) running
-  # those scripts on a loop instead of the relay. Without it almost every
-  # panel is empty.
+  # Fills the panels: runs upstream's ~300 seed scripts on a loop. Without it
+  # almost every panel is empty.
   worldmonitor-seeder:
-    image: *worldmonitor-relay-version
+    image: *worldmonitor-seeders-version
     container_name: worldmonitor-seeder
     hostname: worldmonitor-seeder
     ipc: private
     restart: unless-stopped
     init: true
-    user: "${DOCKER_PUID}:${DOCKER_PGID}"
-    entrypoint: ["/bin/sh", "/seeder.sh"]
+    # The image's own unprivileged user; it owns the scripts' data folder.
+    user: "1000:1000"
     cap_drop:
       - ALL
     security_opt:
@@ -311,83 +322,75 @@ services:
     mem_limit: 2G
     environment:
       TZ: "${TZ}"
-      WM_VERSION: *worldmonitor-release
-      # Pause between two runs (upstream suggests a run every 30 minutes).
-      SEED_PAUSE_SECONDS: "1800"
+      # Counted from the START of a run, and a run takes about 70 minutes:
+      # upstream's 1800 would run them back to back.
+      SEED_INTERVAL_SECONDS: "6000"
       # Upper bound for one script, so a hung source cannot stall the run.
       SEED_TIMEOUT: "600"
       UPSTASH_REDIS_REST_URL: "http://worldmonitor-redis-rest:8079"
       UPSTASH_REDIS_REST_TOKEN: "${WORLDMONITOR_REDIS_TOKEN}"
-      # Scripts that read the news digest take it from this install; their
-      # default is the project's cloud API.
+      REDIS_TOKEN: "${WORLDMONITOR_REDIS_TOKEN}"
+      # Scripts that call the API use this install, not the project's cloud.
       API_BASE_URL: "http://worldmonitor:8080"
-      WORLDMONITOR_RELAY_KEY: "${WORLDMONITOR_RELAY_KEY}"
-      # The "insights" brief is written by the local model, see the note on
-      # the worldmonitor service for why it is this model.
+      RELAY_NOTIFICATIONS_ENABLED: "false"
+      # The "insights" brief and the cyber incidents are written by the local
+      # model, see the note on the worldmonitor service for why this model.
       OLLAMA_API_URL: "http://ollama:11434"
       OLLAMA_MODEL: "gemma4:12b-32k"
     configs:
-      - source: worldmonitor-seeder
-        target: /seeder.sh
+      # run-seeders.sh runs every scripts/seed-*.mjs, so this is picked up too.
+      - source: worldmonitor-cyber-ollama
+        target: /app/scripts/seed-cyber-incidents-ollama.mjs
     depends_on:
       worldmonitor-redis-rest:
         condition: service_healthy
-    volumes:
-      # The release's source tree (~85 MB), downloaded once per release.
-      - /opt/docker/worldmonitor/seeder:/seed-src
     # openwebui is joined only to reach ollama:11434.
     networks:
       - worldmonitor
       - openwebui
     logging: *default-logging
-    # The image's own check probes the relay's port, which nothing listens on
-    # here, so it would report this container unhealthy for ever.
-    healthcheck:
-      disable: true
     labels:
       # Same image as the relay, which WUD already watches.
       wud.watch: "false"
 
-# Shell source: every $ is doubled so Compose passes it through literally.
 configs:
-  worldmonitor-seeder:
+  # The relay refuses to start without this build-time file. It only feeds the
+  # project's own pricing page, which needs a payments key this install lacks.
+  worldmonitor-inventory-facts:
     content: |
-      #!/bin/sh
-      # Downloads the seed scripts of release WM_VERSION once, then runs them
-      # all on a loop. Only skipped and failed scripts are logged, plus one
-      # summary line per run.
-      set -u
-      set -o pipefail
-      src=/seed-src
-      tag="v$${WM_VERSION}"
-      if [ "$$(cat "$$src/.release" 2>/dev/null)" != "$$tag" ]; then
-        echo "[seeder] fetching the $$tag sources"
-        rm -rf "$$src/next" && mkdir -p "$$src/next" || exit 1
-        p="worldmonitor-$${WM_VERSION}"
-        if curl -fsSL --retry 3 "https://github.com/koala73/worldmonitor/archive/refs/tags/$$tag.tar.gz" \
-            | tar -xz -C "$$src/next" --strip-components=1 \
-                "$$p/scripts" "$$p/shared" "$$p/server" "$$p/api" "$$p/data" "$$p/src" "$$p/convex" "$$p/package.json"
-        then
-          rm -rf "$$src/app" && mv "$$src/next" "$$src/app" && echo "$$tag" > "$$src/.release"
-        else
-          echo "[seeder] download failed, trying again in 5 minutes"
-          sleep 300
-          exit 1
-        fi
-      fi
-      # The image already holds the scripts' npm packages: link, don't install.
-      ln -sfn /app/scripts/node_modules "$$src/app/scripts/node_modules"
-      ln -sfn /app/scripts/node_modules "$$src/app/node_modules"
-      # Generated at image build time, not part of the source tree.
-      cp /app/scripts/shared/inventory-facts.generated.json "$$src/app/scripts/shared/" 2>/dev/null
-      cd "$$src/app" || exit 1
-      while :; do
-        started=$$(date +%s)
-        # awk, not grep: it can flush per line, so the log is not minutes behind.
-        sh scripts/run-seeders.sh 2>&1 | awk '!/ \.\.\. OK$$/ { print; fflush() }'
-        echo "[seeder] run took $$(( $$(date +%s) - started )) s, next one in $${SEED_PAUSE_SECONDS} s"
-        sleep "$${SEED_PAUSE_SECONDS}"
-      done
+      {"capabilities": {}}
+  # The Cyber Incidents map layer. Upstream's seed-cyber-incidents.mjs only
+  # accepts OpenRouter; this runs the same code with the local Ollama passed in
+  # as its model. It sorts before upstream's script, which then finds the
+  # answers in the cache (and fails harmlessly if some are still missing).
+  worldmonitor-cyber-ollama:
+    content: |
+      import { createRequire } from 'node:module';
+      import { getRedisCredentials, runSeed } from './_seed-utils.mjs';
+      import {
+        CYBER_INCIDENTS_KEY,
+        buildCyberIncidentsFetch,
+        buildCyberIncidentsSeedOptions,
+        prepareCyberIncidents,
+      } from './seed-cyber-incidents.mjs';
+
+      const { callLLM } = createRequire(import.meta.url)('./lib/llm-chain.cjs');
+      const llm = (system, user, opts) => callLLM(system, user, {
+        ...opts,
+        allowedProviders: ['ollama'],
+        modelOverrides: undefined,
+        extraBody: { response_format: { type: 'json_object' } },
+        timeoutMs: 95000,
+      });
+      const { url, token } = getRedisCredentials();
+      if (process.argv.includes('--dry-run')) {
+        const { snapshot, stats } = await prepareCyberIncidents({ url, token, llm, writeCache: false });
+        console.log(JSON.stringify(stats));
+        for (const i of snapshot.incidents) console.log(i.country, i.kind, i.victim, '|', i.sources[0].title);
+      } else {
+        await runSeed('cyber', 'incidents', CYBER_INCIDENTS_KEY,
+          buildCyberIncidentsFetch({ url, token, llm }), buildCyberIncidentsSeedOptions({ url, token }));
+      }
 
 networks:
   worldmonitor:
