@@ -1,6 +1,7 @@
 # CrowdSec security engine (agent + Local API) for r720-omv.
 #
-# Replaces Deceptifeed as the detection/blocking layer.
+# Detection/blocking layer; also bans visitors asking for unknown host names
+# (local/unknown-host, which replaced the Deceptifeed honeypot).
 #
 # Detection: Traefik writes its access log as JSON to stdout (json-file driver,
 #   no file on disk), so the agent reads it with the *docker* datasource
@@ -200,10 +201,8 @@ services:
       # "00-" so it runs first in s02-enrich, before geoip and the whitelist.
       - source: crowdsec-cloudflare-real-ip
         target: /etc/crowdsec/parsers/s02-enrich/00-local-cloudflare-real-ip.yaml
-      - source: crowdsec-deceptifeed-parser
-        target: /etc/crowdsec/parsers/s01-parse/local-deceptifeed-logs.yaml
-      - source: crowdsec-deceptifeed-scenario
-        target: /etc/crowdsec/scenarios/local-deceptifeed-honeypot.yaml
+      - source: crowdsec-unknown-host
+        target: /etc/crowdsec/scenarios/local-unknown-host.yaml
       - source: crowdsec-notify-signal-now
         target: /etc/crowdsec/notifications/local-signal-now.yaml
       - source: crowdsec-notify-signal-digest
@@ -218,7 +217,7 @@ services:
     logging: *default-logging
     labels:
       autoheal: "true"
-      config.revision: "7"
+      config.revision: "8"
       traefik.enable: "false"
       wud.watch: "true"
       wud.tag.include: '^v\d+\.\d+\.\d+$$'
@@ -268,18 +267,6 @@ configs:
       query: '{host="pfsense", app="filterlog"} |~ "^[0-9]+,[0-9]*,[^,]*,[^,]*,vtnet0,match,block,in,"'
       labels:
         type: filterlog
-      ---
-      # Deceptifeed honeypot (catch-all for unknown host names): one stdout
-      # line per interaction, "DEBUG | HTTP | <ip> → GET /path", with the
-      # visitor's address from X-Forwarded-For. local/deceptifeed-logs parses
-      # it and local/deceptifeed-honeypot bans on the first touch, after the
-      # usual whitelists (LAN, Cloudflare, good actors).
-      source: docker
-      container_name:
-        - deceptifeed
-      docker_host: unix:///run/socket-proxy/docker.sock
-      labels:
-        type: deceptifeed
       ---
       # r720's own sshd, from Loki (Alloy ships the host journal; unit "ssh"
       # carries the auth lines). The lines have no syslog header, so the type
@@ -433,31 +420,24 @@ configs:
         - type: ban
           duration: 4h
       on_success: break
-  # Deceptifeed's stdout: "<LEVEL> | <PROTO> | <ip> → <request>".
-  crowdsec-deceptifeed-parser:
-    content: |
-      name: local/deceptifeed-logs
-      description: "Deceptifeed honeypot interactions"
-      filter: "evt.Line.Labels.type == 'deceptifeed'"
-      onsuccess: next_stage
-      grok:
-        pattern: '^%{WORD:level} \| %{WORD:proto} \| %{IP:source_ip} → %{GREEDYDATA:request}'
-        apply_on: message
-      statics:
-        - meta: log_type
-          value: honeypot_hit
-        - meta: service
-          expression: evt.Parsed.proto
-        - meta: source_ip
-          expression: evt.Parsed.source_ip
-  # Nobody legitimate touches the honeypot: one interaction bans. The
+  # Nobody legitimate asks for a host name nothing here serves (mostly the
+  # bare IP), so one request bans. Router unknown-host in traefik_dynamic.yml
+  # catches those requests and answers 404. Two traps:
+  # - keep the 404 check: banned visitors get 403 from the bouncer on the same
+  #   router, and counting those would re-ban them and lengthen their bans;
+  # - the router must not use an @internal service (noop@internal): Traefik
+  #   leaves those out of the access log, so this would never fire.
+  # The usual whitelists (LAN, Cloudflare edge, good actors) apply. The
   # blackhole keeps a busy visitor to one alert per 5 minutes.
-  crowdsec-deceptifeed-scenario:
+  crowdsec-unknown-host:
     content: |
       type: trigger
-      name: local/deceptifeed-honeypot
-      description: "Touched the Deceptifeed honeypot"
-      filter: "evt.Meta.log_type == 'honeypot_hit'"
+      name: local/unknown-host
+      description: "Asked Traefik for a host name nothing here serves"
+      filter: >-
+        evt.Meta.service == 'http'
+        && evt.Meta.traefik_router_name == 'unknown-host@file'
+        && evt.Meta.http_status == '404'
       groupby: evt.Meta.source_ip
       blackhole: 5m
       labels:
@@ -466,7 +446,7 @@ configs:
         spoofable: 0
         classification:
           - attack.T1595
-        label: "Touched the Deceptifeed honeypot"
+        label: "Unknown host scan"
         behavior: "http:scan"
         remediation: true
   # Signal through Apprise (key "crowdsec", same recipients as autoheal).

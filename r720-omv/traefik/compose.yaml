@@ -150,7 +150,7 @@ services:
       # future web router with a long rule can't accidentally serve plaintext.
       TRAEFIK_ENTRYPOINTS_WEB_HTTP_REDIRECTIONS_ENTRYPOINT_PRIORITY: "1000"
       # CrowdSec bouncer (middleware defined in labels below) on every router of
-      # web and websecure, incl. the deceptifeed catch-all and mojecert-verification.
+      # web and websecure, incl. the unknown-host catch-all and mojecert-verification.
       # Entrypoint middlewares are prepended to each router's own list. If
       # crowdsec@docker fails to build (plugin load error, bad config, empty
       # key) every router on 80/443 errors out: full HTTP outage. HTTP
@@ -215,9 +215,7 @@ services:
       TRAEFIK_ENTRYPOINTS_WEBSECURE_TRANSPORT_RESPONDINGTIMEOUTS_READTIMEOUT: "60s"
       TRAEFIK_ENTRYPOINTS_WEBSECURE_TRANSPORT_RESPONDINGTIMEOUTS_IDLETIMEOUT: "1200s"
       TRAEFIK_ENTRYPOINTS_WEBSECURE_TRANSPORT_RESPONDINGTIMEOUTS_WRITETIMEOUT: "1200s"
-      # Backend TLS is verified by default. The only self-signed backend
-      # (deceptifeed :8443) opts out via the insecure-backend@file
-      # serversTransport defined in traefik_dynamic.yml.
+      # Backend TLS is verified by default; no backend opts out.
       # --- Providers Configuration ---
       # Docker Provider
       TRAEFIK_PROVIDERS_DOCKER: "true"
