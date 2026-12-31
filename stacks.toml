@@ -425,25 +425,6 @@ MAIL_DOMAIN=[[MAIL_DOMAIN]]
 ##
 
 [[stack]]
-name = "deceptifeed"
-description = """
-Honeypot + threat feed; Traefik sends unknown hostnames here.
-SSH honeypot: 10.10.1.13:12222
-Threat feed: http://10.10.1.13:19000"""
-tags = ["stacks", "needs-improvement"]
-[stack.config]
-server = "r720-omv"
-git_account = "michal@gawronskikot.com"
-repo = "Dinth/komodo_library"
-run_directory = "r720-omv/deceptifeed"
-environment = """
-TZ=[[TZ]]
-DOMAIN_NAME=[[DOMAIN_NAME]]
-"""
-
-##
-
-[[stack]]
 name = "crowdsec"
 description = """
 CrowdSec security engine (agent + LAPI); reads Traefik's access log via a read-only socket proxy.
