@@ -1,0 +1,323 @@
+# Hooklex: webhook tester. Each collection gets its own URL; every HTTP request
+# sent to that URL is recorded and shown with its headers, query and body.
+# https://github.com/core-engine-labs/hooklex
+#
+#   https://hooklex.${DOMAIN_NAME}                  the web UI (hooklex-client)
+#   https://hooklex.${DOMAIN_NAME}/wh/<token>/...   the capture URLs (hooklex-server)
+#
+# The app has no sign-in of any kind: whoever reaches the server's API can read
+# and delete every captured request, and its /health page lists every
+# collection with its token. So nothing is published on a host port, and
+# Traefik splits one hostname by path:
+#   - the UI, /api/user/ and /socket.io/ sit behind Authelia and lan-only
+#   - /wh/ takes requests without a login, but only from the trusted allow-list
+#     (LAN, Tailscale, containers), so scripts and other stacks can post to it
+#   - /health is not routed at all
+# To take webhooks from an outside service (GitHub, Stripe...), /wh/ would
+# need a public DNS record and a router without the allow-list. Not set up.
+x-versions:
+  # Two images with their own version numbers (client 1.0.1 has no GitHub
+  # release, the server is still 1.0.0).
+  hooklex-server: &hooklex-server-version "muhammadhassan34/hooklex-server:1.0.0"
+  hooklex-client: &hooklex-client-version "muhammadhassan34/hooklex-client:1.0.1"
+  postgres: &postgres-version "postgres:18.7-alpine"
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # The API, the capture endpoint and the clean-up job (one container: its
+  # start script runs the database migrations, then starts both processes).
+  hooklex-server:
+    image: *hooklex-server-version
+    container_name: hooklex-server
+    hostname: hooklex-server
+    ipc: private
+    # tini as PID 1: the start script spawns the API and the clean-up job and
+    # passes no signals on, so without it every stop waits out the full grace
+    # period and ends in a kill.
+    init: true
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "${DOCKER_PUID}:${DOCKER_PGID}"
+    mem_limit: 512M
+    # Upstream's defaults are 1 day of history, a clean-up run every minute
+    # and 100 requests a minute per address. Behind Traefik every caller has
+    # Traefik's address (the app does not read X-Forwarded-For for its
+    # limits), so the limits are shared by everyone: raised, since only
+    # trusted networks get this far. The clean-up logs two lines per run,
+    # hourly is enough for a retention counted in days.
+    command:
+      - "node"
+      - "dist/start-all.js"
+      - "--expire-after"
+      - "7"
+      - "--cron-schedule"
+      - "0 * * * *"
+      - "--read-limit"
+      - "1000"
+      - "--write-limit"
+      - "1000"
+    environment:
+      TZ: "${TZ}"
+      SERVER_PORT: "5000"
+      # The origin the API and the live-update socket accept from a browser.
+      # The image reads CLIENT_URL; the README's CLIENT_PORT does nothing.
+      CLIENT_URL: "https://hooklex.${DOMAIN_NAME}"
+      # HOOKLEX_DB_PASS must be URL-safe (openssl rand -hex 32): it is
+      # embedded in this URL unescaped.
+      DATABASE_URL: "postgresql://hooklex:${HOOKLEX_DB_PASS}@hooklex-postgres:5432/hooklex"
+      # Prisma's CLI (the migration step) otherwise asks checkpoint.prisma.io
+      # for news at every start, and wants a home directory it can write to.
+      CHECKPOINT_DISABLE: "1"
+      HOME: "/tmp"
+    depends_on:
+      hooklex-postgres:
+        condition: service_healthy
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      # The app writes its errors to /app/logs/error.log (daily files, two
+      # kept) as well as to the console, and stops if it cannot create it.
+      # Must be owned by DOCKER_PUID:DOCKER_PGID before the first start.
+      - /opt/docker/hooklex/hooklex-server/logs:/app/logs
+    tmpfs:
+      - /tmp
+    networks:
+      - hooklex
+      - traefik
+    logging: *default-logging
+    healthcheck:
+      # No curl or wget in the image. A real API call, so it also proves the
+      # database answers; /health would say 200 even when it does not.
+      test:
+        - "CMD"
+        - "node"
+        - "-e"
+        - "fetch('http://127.0.0.1:5000/api/user/collection?limit=1').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 2m
+      start_interval: 5s
+    labels:
+      autoheal: "true"
+      traefik.enable: "true"
+      traefik.docker.network: "traefik"
+      # What the UI calls from the browser: the API and the live-update
+      # socket. Same sign-in as the UI itself.
+      traefik.http.routers.hooklex-api.rule: >-
+        Host(`hooklex.${DOMAIN_NAME}`) &&
+        (PathPrefix(`/api/user/`) || PathPrefix(`/socket.io/`))
+      traefik.http.routers.hooklex-api.priority: "100"
+      traefik.http.routers.hooklex-api.entrypoints: "websecure"
+      traefik.http.routers.hooklex-api.tls: "true"
+      traefik.http.routers.hooklex-api.tls.certresolver: "letsencrypt"
+      traefik.http.routers.hooklex-api.tls.domains[0].main: "${DOMAIN_NAME}"
+      traefik.http.routers.hooklex-api.tls.domains[0].sans: "*.${DOMAIN_NAME}"
+      traefik.http.routers.hooklex-api.middlewares: "secHeaders@file,authelia-auth@docker,lan-only@file"
+      traefik.http.routers.hooklex-api.service: "hooklex-server"
+      # The capture URLs. No login, because the senders are scripts and other
+      # services, and no header middleware, so what is recorded is what was
+      # sent (plus Traefik's X-Forwarded-* lines). Two things to know:
+      #   - opened in a signed-in browser, a capture URL records that
+      #     browser's Authelia cookie with the other headers
+      #   - Traefik drops request headers whose name has "_" or "." in it
+      #     (TRAEFIK_GLOBAL_ALIASHEADERSSTRATEGY in the traefik stack)
+      traefik.http.routers.hooklex-capture.rule: "Host(`hooklex.${DOMAIN_NAME}`) && PathPrefix(`/wh/`)"
+      traefik.http.routers.hooklex-capture.priority: "100"
+      traefik.http.routers.hooklex-capture.entrypoints: "websecure"
+      traefik.http.routers.hooklex-capture.tls: "true"
+      traefik.http.routers.hooklex-capture.tls.certresolver: "letsencrypt"
+      traefik.http.routers.hooklex-capture.tls.domains[0].main: "${DOMAIN_NAME}"
+      traefik.http.routers.hooklex-capture.tls.domains[0].sans: "*.${DOMAIN_NAME}"
+      traefik.http.routers.hooklex-capture.middlewares: "trusted-allowlist@docker"
+      traefik.http.routers.hooklex-capture.service: "hooklex-server"
+      traefik.http.services.hooklex-server.loadbalancer.server.port: "5000"
+      wud.watch: "true"
+      wud.tag.include: '^\d+\.\d+\.\d+$$'
+      wud.link.changelog: 'https://github.com/core-engine-labs/hooklex/releases/tag/v$${major}.$${minor}.$${patch}'
+      wud.display.name: "Hooklex - Server"
+      wud.display.icon: "mdi:webhook"
+
+  # The web UI (Next.js). Stateless: everything it shows comes from
+  # hooklex-server, which the browser calls directly.
+  hooklex-client:
+    image: *hooklex-client-version
+    container_name: hooklex-client
+    hostname: hooklex-client
+    ipc: private
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "${DOCKER_PUID}:${DOCKER_PGID}"
+    mem_limit: 512M
+    # The address the browser uses for the API is compiled into the image as
+    # http://localhost:5000 (NEXT_PUBLIC_SERVER_URL is a build argument), and
+    # the CLIENT_PORT / SERVER_PORT variables in the README change nothing in
+    # it. So the stock image only works in a browser on the Docker host.
+    # Rather than building an image of our own, this start command copies the
+    # app (about 50 MB, owned by root in the image) to a tmpfs, puts the real
+    # address into the copy and runs that. It stops with a message if a new
+    # release no longer contains the address, instead of serving a UI that
+    # silently calls localhost.
+    command:
+      - "sh"
+      - "-ec"
+      - |
+        cp -a --no-preserve=ownership /app/. /run/hooklex/
+        cd /run/hooklex
+        n="$$(grep -rlF 'http://localhost:5000' .next | wc -l)"
+        if [ "$$n" -eq 0 ]; then
+          echo "hooklex-client: http://localhost:5000 is not in this release, check how it finds its server now" >&2
+          exit 1
+        fi
+        grep -rlFZ 'http://localhost:5000' .next | xargs -0 sed -i "s|http://localhost:5000|$$HOOKLEX_PUBLIC_URL|g"
+        echo "hooklex-client: server address set in $$n files"
+        exec node server.js
+    environment:
+      TZ: "${TZ}"
+      HOOKLEX_PUBLIC_URL: "https://hooklex.${DOMAIN_NAME}"
+      PORT: "3000"
+      # Next.js listens on $HOSTNAME, which Docker sets to the container
+      # name: that resolves to one address, so 127.0.0.1 (the health check)
+      # would get no answer.
+      HOSTNAME: "0.0.0.0"
+      NEXT_TELEMETRY_DISABLED: "1"
+    depends_on:
+      hooklex-server:
+        condition: service_healthy
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+    tmpfs:
+      # Owned by the container's user (with options given, Docker mounts a
+      # tmpfs as root 755). exec: Node loads native modules (sharp) from the
+      # copy.
+      - /run/hooklex:exec,size=128m,uid=${DOCKER_PUID},gid=${DOCKER_PGID},mode=0755
+    networks:
+      - traefik
+    logging: *default-logging
+    healthcheck:
+      test:
+        - "CMD"
+        - "node"
+        - "-e"
+        - "fetch('http://127.0.0.1:3000/dashboard').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 2m
+      start_interval: 5s
+    labels:
+      autoheal: "true"
+      traefik.enable: "true"
+      traefik.http.routers.hooklex.rule: "Host(`hooklex.${DOMAIN_NAME}`)"
+      traefik.http.routers.hooklex.entrypoints: "websecure"
+      traefik.http.routers.hooklex.tls: "true"
+      traefik.http.routers.hooklex.tls.certresolver: "letsencrypt"
+      traefik.http.routers.hooklex.tls.domains[0].main: "${DOMAIN_NAME}"
+      traefik.http.routers.hooklex.tls.domains[0].sans: "*.${DOMAIN_NAME}"
+      # secHeaders' baseline CSP plus what this app needs: the body viewer is
+      # the Monaco editor, which the app loads from cdn.jsdelivr.net (script,
+      # style sheet, icon font), and PDF bodies are previewed in an <object>.
+      # Listed before secHeaders@file because the first middleware wins on
+      # response headers. Keep the baseline in sync with traefik_dynamic.yml.
+      traefik.http.middlewares.hooklex-csp.headers.customresponseheaders.Content-Security-Policy: >-
+        default-src 'self' blob: data:;
+        script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data: https://cdn.jsdelivr.net;
+        style-src 'self' 'unsafe-inline' blob: data: https://cdn.jsdelivr.net;
+        img-src 'self' blob: data: https:;
+        font-src 'self' blob: data: https://cdn.jsdelivr.net;
+        object-src 'self' blob: data:;
+        frame-ancestors 'self';
+        connect-src 'self' https: wss: blob:;
+        form-action 'self';
+        media-src 'self' blob: data:;
+        worker-src 'self' blob: data:;
+        child-src 'self' blob: data:;
+        frame-src 'self' blob: data:
+      # The app has no page at /, only /dashboard and /docs.
+      traefik.http.middlewares.hooklex-root.redirectregex.regex: "^https://([^/]+)/$$"
+      traefik.http.middlewares.hooklex-root.redirectregex.replacement: "https://$${1}/dashboard"
+      traefik.http.routers.hooklex.middlewares: "hooklex-csp,secHeaders@file,authelia-auth@docker,lan-only@file,hooklex-root"
+      traefik.http.services.hooklex.loadbalancer.server.port: "3000"
+      wud.watch: "true"
+      wud.tag.include: '^\d+\.\d+\.\d+$$'
+      # Client versions have no GitHub release of their own.
+      wud.link.changelog: "https://github.com/core-engine-labs/hooklex/releases"
+      wud.display.name: "Hooklex"
+      wud.display.icon: "mdi:webhook"
+
+  hooklex-postgres:
+    image: *postgres-version
+    container_name: hooklex-postgres
+    hostname: hooklex-postgres
+    ipc: private
+    # tini as PID 1: Postgres as PID 1 treats a killed `docker exec` orphan
+    # (Scanopy's nightly probe) as a backend crash and resets all clients.
+    init: true
+    restart: unless-stopped
+    # The official entrypoint starts as root, chowns PGDATA and drops to the
+    # image's postgres user (70 on alpine) - it needs exactly these caps.
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512M
+    environment:
+      TZ: "${TZ}"
+      POSTGRES_DB: "hooklex"
+      POSTGRES_USER: "hooklex"
+      POSTGRES_PASSWORD: "${HOOKLEX_DB_PASS}"
+      # postgres:18 defaults PGDATA to /var/lib/postgresql/18/docker and puts
+      # its VOLUME on /var/lib/postgresql, so a bind mount to .../data lands
+      # beside the cluster and initdb quietly creates an empty one. Pin it.
+      PGDATA: "/var/lib/postgresql/data"
+      # Checksums catch silent on-disk corruption; only settable at initdb.
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "pg_isready -q -t 2 -d $$POSTGRES_DB -U $$POSTGRES_USER"
+      start_period: 20s
+      timeout: 30s
+      interval: 10s
+      retries: 5
+    volumes:
+      # Backrest's pre-backup hook pg_dumpall's this container automatically
+      # (name matches *postgres*, creds from its own env) into
+      # /opt/docker/db-dumps.
+      - /opt/docker/hooklex/hooklex-postgres/data:/var/lib/postgresql/data
+      - /etc/localtime:/etc/localtime:ro
+    networks:
+      - hooklex
+    logging: *default-logging
+    labels:
+      wud.watch: "true"
+      wud.tag.include: '^18\.\d+-alpine$$'
+      wud.display.name: "Hooklex - Postgres"
+      wud.display.icon: "sh:postgresql"
+      wud.link.changelog: 'https://github.com/postgres/postgres/releases/tag/REL_$${major}_$${minor}'
+
+networks:
+  # Only the server and its database. No route out: the database has no
+  # reason to reach anything.
+  hooklex:
+    name: hooklex
+    driver: bridge
+    internal: true
+  traefik:
+    external: true

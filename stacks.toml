@@ -849,6 +849,28 @@ DOCKER_SOCKET_GID=[[DOCKER_SOCKET_GID]]
 ##
 
 [[stack]]
+name = "hooklex"
+description = """
+Webhook tester: records every HTTP request sent to a collection's URL.
+https://hooklex.${DOMAIN_NAME} (Authelia, LAN and Tailscale)
+Capture URLs: https://hooklex.${DOMAIN_NAME}/wh/<token>/ (no login; LAN, Tailscale, containers)"""
+tags = ["stacks"]
+[stack.config]
+server = "r720-omv"
+git_account = "michal@gawronskikot.com"
+repo = "Dinth/komodo_library"
+run_directory = "r720-omv/hooklex"
+environment = """
+TZ=[[TZ]]
+DOMAIN_NAME=[[DOMAIN_NAME]]
+DOCKER_PUID=[[DOCKER_PUID]]
+DOCKER_PGID=[[DOCKER_PGID]]
+HOOKLEX_DB_PASS=[[HOOKLEX_DB_PASS]]
+"""
+
+##
+
+[[stack]]
 name = "hortusfox"
 description = """
 Houseplant management & care tracker.
