@@ -1,0 +1,281 @@
+# Webhook.site (the open-source build): webhook tester. Every URL is a random
+# UUID; each HTTP request sent to it is recorded and shown live with its
+# headers, query, form values and body, and the URL answers with the status,
+# content type, body and delay set for it.
+# https://github.com/webhooksite/webhook.site
+#
+#   https://webhooksite.${DOMAIN_NAME}               the web UI
+#   https://webhooksite.${DOMAIN_NAME}/<uuid>/...    the capture URLs
+#
+# The app has no sign-in of any kind: whoever reaches the UI can create URLs,
+# and whoever knows a URL's UUID can read and delete what it recorded (nothing
+# lists the URLs). So nothing is published on a host port, and Traefik splits
+# one hostname by path:
+#   - the UI, its /token/ API and the /socket.io live updates sit behind
+#     Authelia and lan-only
+#   - paths that start with a UUID take requests without a login, but only
+#     from the trusted allow-list (LAN, Tailscale, containers), so scripts and
+#     other stacks can post to them
+# To take webhooks from an outside service (GitHub, Stripe...), the capture
+# paths would need a public DNS record and a router without the allow-list.
+# Not set up.
+#
+# Everything recorded lives in Valkey and nowhere else. Upstream's limits,
+# all left at their defaults:
+#   - a URL and its requests go 7 days after they were last used
+#     (WEBHOOK_EXPIRY, seconds). Deleting a URL by hand only makes its
+#     requests unreachable; they stay in Valkey until that time is up, unless
+#     "Delete all requests" was pressed first
+#   - a URL answers 410 once it holds 500 requests, until it is cleared in
+#     the UI (WEBHOOK_MAX_REQUESTS)
+#   - a body over 1 MB is refused with 413 (NGINX_CLIENT_MAX_BODY_SIZE)
+x-versions:
+  # Not the 2.0 tag: 2.0 (2026-12-17) answers 200 to a request whose body is
+  # not UTF-8 text (gzip, protobuf, an image) and stores an empty record.
+  # Fixed on 2026-12-25 (PR #204), so far only in :latest, pinned here by
+  # digest (the same build as tag sha-f52e344). Go back to a numbered tag once
+  # one has the fix.
+  webhooksite: &webhooksite-version "webhooksite/webhook.site:latest@sha256:167ed12e6f3dd708683661b84a708b4947538c527f29266600767ff5e3652fca"
+  echo-server: &echo-server-version "webhooksite/laravel-echo-server:1.0.0"
+  valkey: &valkey-version "docker.io/valkey/valkey:9.2.2-alpine"
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # The UI, the API and the capture endpoint (nginx + PHP in one container).
+  # Stateless: nothing is mounted, everything it knows is in Valkey.
+  webhooksite:
+    image: *webhooksite-version
+    container_name: webhooksite
+    hostname: webhooksite
+    ipc: private
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # No "user:" on purpose. The image runs as its own www-data (33:33) and
+    # its start script writes the nginx config into /etc/nginx, which that
+    # user owns inside the image; as DOCKER_PUID it stops at "cannot create
+    # /etc/nginx/nginx.conf". Nothing is mounted from the host, so that UID
+    # owns nothing outside the container.
+    #
+    # The image's stop signal is SIGQUIT, which its init ignores: every stop
+    # waited out the grace period and ended in a kill. On SIGTERM nginx and
+    # PHP shut down cleanly in about 3 s.
+    stop_signal: SIGTERM
+    mem_limit: 512M
+    environment:
+      # Log timestamps only. Recorded times stay UTC (the page converts them).
+      TZ: "${TZ}"
+      APP_ENV: "production"
+      APP_DEBUG: "false"
+      APP_URL: "https://webhooksite.${DOMAIN_NAME}"
+      APP_LOG: "stderr"
+      REDIS_HOST: "webhooksite-valkey"
+      CACHE_DRIVER: "redis"
+      BROADCAST_DRIVER: "redis"
+      # The browser reaches the live updates at /socket.io on this hostname;
+      # the app's nginx passes that on to webhooksite-echo. ("port" would
+      # have the browser call :6001 directly.)
+      ECHO_HOST_MODE: "path"
+      # Record the sender's address, not Traefik's: nginx takes it from
+      # X-Forwarded-For when the connection comes from a private address
+      # (upstream ships this off). Traefik is the only way in and writes that
+      # header itself.
+      TRUSTED_PROXY: "local"
+    depends_on:
+      webhooksite-valkey:
+        condition: service_healthy
+      # nginx looks the echo server's address up once, at start: it does not
+      # start if the name is unknown, and keeps a stale address if that
+      # container is recreated. Hence healthy first, and restart with it.
+      webhooksite-echo:
+        condition: service_healthy
+        restart: true
+    networks:
+      - webhooksite
+      - traefik
+    logging: *default-logging
+    healthcheck:
+      # Asks for a URL that cannot exist: 410 means nginx, PHP and Valkey all
+      # answered (it is 500 when Valkey does not). The image's own check only
+      # proves PHP is up.
+      test:
+        - "CMD-SHELL"
+        - '[ "$$(curl -s -m 5 -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/token/00000000-0000-4000-8000-000000000000)" = "410" ]'
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 1m
+      start_interval: 3s
+    labels:
+      autoheal: "true"
+      traefik.enable: "true"
+      traefik.docker.network: "traefik"
+      # Everything that is not a capture URL: the page, its assets, the
+      # /token/ API the page calls and the /socket.io live updates.
+      traefik.http.routers.webhooksite.rule: "Host(`webhooksite.${DOMAIN_NAME}`)"
+      traefik.http.routers.webhooksite.entrypoints: "websecure"
+      traefik.http.routers.webhooksite.tls: "true"
+      traefik.http.routers.webhooksite.tls.certresolver: "letsencrypt"
+      traefik.http.routers.webhooksite.tls.domains[0].main: "${DOMAIN_NAME}"
+      traefik.http.routers.webhooksite.tls.domains[0].sans: "*.${DOMAIN_NAME}"
+      # secHeaders' CSP blocks the one outside script the page asks for (the
+      # GitHub star button), which costs nothing. It also blocks the page's
+      # "XHR Redirect" (forwarding from the open browser tab) to http://
+      # targets such as http://localhost:3000; https targets work.
+      traefik.http.routers.webhooksite.middlewares: "secHeaders@file,authelia-auth@docker,lan-only@file"
+      traefik.http.routers.webhooksite.service: "webhooksite"
+      # The capture URLs: any path that starts with a UUID (the same pattern
+      # as the app's own routes). No login, because the senders are scripts
+      # and other services, and no header middleware, so what is recorded is
+      # what was sent (plus Traefik's X-Forwarded-* lines). Two things to
+      # know:
+      #   - opened in a signed-in browser, a capture URL records that
+      #     browser's Authelia cookie with the other headers
+      #   - Traefik drops request headers whose name has "_" or "." in it
+      #     (TRAEFIK_GLOBAL_ALIASHEADERSSTRATEGY in the traefik stack)
+      traefik.http.routers.webhooksite-capture.rule: >-
+        Host(`webhooksite.${DOMAIN_NAME}`) &&
+        PathRegexp(`^/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(/.*)?$$`)
+      traefik.http.routers.webhooksite-capture.priority: "100"
+      traefik.http.routers.webhooksite-capture.entrypoints: "websecure"
+      traefik.http.routers.webhooksite-capture.tls: "true"
+      traefik.http.routers.webhooksite-capture.tls.certresolver: "letsencrypt"
+      traefik.http.routers.webhooksite-capture.tls.domains[0].main: "${DOMAIN_NAME}"
+      traefik.http.routers.webhooksite-capture.tls.domains[0].sans: "*.${DOMAIN_NAME}"
+      traefik.http.routers.webhooksite-capture.middlewares: "trusted-allowlist@docker"
+      traefik.http.routers.webhooksite-capture.service: "webhooksite"
+      traefik.http.services.webhooksite.loadbalancer.server.port: "8080"
+      wud.watch: "true"
+      # Digest-watched :latest (see x-versions): link the commit log, which
+      # also shows when a numbered release appears.
+      wud.watch.digest: "true"
+      wud.tag.include: '^latest$$'
+      wud.link.changelog: "https://github.com/webhooksite/webhook.site/commits/master"
+      wud.display.name: "Webhook.site"
+      wud.display.icon: "mdi:webhook"
+
+  # Pushes each new request to the open browser tabs (socket.io). It listens
+  # to what the app publishes in Valkey; without it the page shows new
+  # requests only after a reload.
+  webhooksite-echo:
+    image: *echo-server-version
+    container_name: webhooksite-echo
+    hostname: webhooksite-echo
+    ipc: private
+    # tini as PID 1: Node as PID 1 ignores SIGTERM, so every stop waited out
+    # the grace period and ended in a kill.
+    init: true
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "${DOCKER_PUID}:${DOCKER_PGID}"
+    mem_limit: 256M
+    environment:
+      TZ: "${TZ}"
+      LARAVEL_ECHO_SERVER_HOST: "0.0.0.0"
+      LARAVEL_ECHO_SERVER_PORT: "6001"
+      LARAVEL_ECHO_SERVER_REDIS_HOST: "webhooksite-valkey"
+      LARAVEL_ECHO_SERVER_REDIS_PORT: "6379"
+      LARAVEL_ECHO_SERVER_DEBUG: "false"
+    depends_on:
+      webhooksite-valkey:
+        condition: service_healthy
+    networks:
+      webhooksite:
+        aliases:
+          # The name the app's nginx has in its config for /socket.io.
+          - laravel-echo-server
+    logging: *default-logging
+    healthcheck:
+      test:
+        - "CMD"
+        - "node"
+        - "-e"
+        - "fetch('http://127.0.0.1:6001').then(r=>process.exit(r.status===200?0:1),()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+    labels:
+      autoheal: "true"
+      wud.watch: "true"
+      wud.tag.include: '^\d+\.\d+\.\d+$$'
+      # No GitHub releases, only the repository.
+      wud.link.doc: "https://github.com/webhooksite/laravel-echo-server"
+      wud.display.name: "Webhook.site - Live updates"
+      wud.display.icon: "mdi:webhook"
+
+  # Holds every URL and every recorded request (and carries the live-update
+  # messages). A scratch pad, not an archive.
+  webhooksite-valkey:
+    image: *valkey-version
+    container_name: webhooksite-valkey
+    hostname: webhooksite-valkey
+    ipc: private
+    restart: unless-stopped
+    # Own UID/GID, used by nothing else on the host (see vouchervault-valkey).
+    # The data folder must be owned by it before the first start.
+    user: "63803:63803"
+    # One snapshot an hour at most (a clean stop still saves), to spare the
+    # omv NVMe. 256 MB is far more than normal use; if it is ever reached,
+    # the URLs not touched for longest lose their requests instead of every
+    # new request failing.
+    command:
+      - valkey-server
+      - --save
+      - "3600"
+      - "1"
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --loglevel
+      - warning
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512M
+    healthcheck:
+      # Fast probing only while starting (gates depends_on), 30s once healthy.
+      test: '[ $$(valkey-cli ping) = ''PONG'' ]'
+      start_period: 10s
+      start_interval: 1s
+      timeout: 3s
+      interval: 30s
+      retries: 5
+    volumes:
+      - /opt/docker/webhooksite/valkey-data:/data
+    networks:
+      - webhooksite
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "1m"
+        max-file: "1"
+    labels:
+      wud.display.name: "Webhook.site - Valkey"
+      wud.display.icon: "mdi:webhook"
+      wud.watch: "true"
+      wud.tag.include: '^\d+\.\d+\.\d+\-alpine$$'
+      wud.link.changelog: 'https://github.com/valkey-io/valkey/releases/tag/$${major}.$${minor}.$${patch}'
+
+networks:
+  # The app, the live-update server and Valkey. No route out: the last two
+  # have no reason to reach anything else.
+  webhooksite:
+    name: webhooksite
+    driver: bridge
+    internal: true
+  traefik:
+    external: true
