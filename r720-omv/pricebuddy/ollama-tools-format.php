@@ -16,8 +16,17 @@
 
 use GuzzleHttp\Psr7\Utils;
 
-return function (callable $handler): callable {
-    return function ($request, array $options) use ($handler) {
+// The body changes size, so Content-Length must follow it: Guzzle refuses to
+// send a mismatch, which laravel/ai reports as "Could not connect to AI
+// provider" although nothing ever reached Ollama.
+$withJson = function ($request, array $body) {
+    $json = json_encode($body);
+
+    return $request->withBody(Utils::streamFor($json))->withHeader('Content-Length', (string) strlen($json));
+};
+
+return function (callable $handler) use ($withJson): callable {
+    return function ($request, array $options) use ($handler, $withJson) {
         if (! str_ends_with($request->getUri()->getPath(), '/api/chat')) {
             return $handler($request, $options);
         }
@@ -31,8 +40,8 @@ return function (callable $handler): callable {
         $format = $body['format'];
         unset($body['format']);
 
-        return $handler($request->withBody(Utils::streamFor(json_encode($body))), $options)
-            ->then(function ($response) use ($handler, $request, $options, $body, $format) {
+        return $handler($withJson($request, $body), $options)
+            ->then(function ($response) use ($handler, $request, $options, $body, $format, $withJson) {
                 if ($response->getStatusCode() !== 200) {
                     return $response;
                 }
@@ -48,7 +57,7 @@ return function (callable $handler): callable {
                 $body['messages'][] = ['role' => 'user', 'content' => 'Now return the final extraction plan in the required JSON format. Use only selectors/regexes you validated with the test tools.'];
                 $body['format'] = $format;
 
-                return $handler($request->withBody(Utils::streamFor(json_encode($body))), $options);
+                return $handler($withJson($request, $body), $options);
             });
     };
 };
