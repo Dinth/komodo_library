@@ -1,5 +1,5 @@
 x-versions:
-  adminer: &adminer-version "adminer:6.3.2"
+  adminer: &adminer-version "adminer:6.3.4"
 
 x-logging: &default-logging
   driver: "json-file"
