@@ -74,6 +74,11 @@ services:
       # Default list minus dive: dive measures layer efficiency, not
       # vulnerabilities, and is the slowest step on multi-GB images.
       ENABLED_SCANNERS: "trivy,grype,syft,dockle,osv"
+      # Vulnerabilities only. Trivy also searches for leaked keys by default,
+      # which is slow and only finds sample keys in public images. The sensor
+      # kills each scanner after a hardcoded 5 min, which the 9-13 GB images
+      # (frigate, whisper, comfyui) exceeded on 2027-01-01.
+      TRIVY_SCANNERS: "vuln"
       # Grype checked for a new DB on every scan; a new one is built daily, and
       # downloading + unpacking its 3.5 GB took longer than the sensor's 5-min
       # scanner timeout, so grype was killed mid-download on every scan: 3.5 GB
