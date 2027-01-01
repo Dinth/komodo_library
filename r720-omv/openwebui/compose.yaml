@@ -20,9 +20,11 @@ x-versions:
   openwebui: &openwebui-version "ghcr.io/open-webui/open-webui:v0.14.3"
   # No version tags upstream (latest/main/nightly only): pinned by digest.
   ollama-metrics: &ollama-metrics-version "ghcr.io/norskhelsenett/ollama-metrics:latest@sha256:3dd32882666cf0e77272086446b5639c636fb090ac9ea629c11874200c629164"
-  # latest-cuda resolved to this tag and has not moved since 2024-09 (ai-dock
-  # stopped publishing), so pin what actually runs.
-  comfyui: &comfyui-version "ghcr.io/ai-dock/comfyui:v2-cuda-12.1.1-base-22.04-v0.2.7"
+  # ai-dock/comfyui was abandoned in November 2024. Stay on cu130-slim: this
+  # host's Xeon E5 v2 has no AVX2, and cu132-slim and cu130-slim-v2 are built on
+  # Rocky Linux 10, which refuses to start ("CPU does not support x86-64-v3",
+  # tested 2027-01-01). cu130-slim is openSUSE Tumbleweed based.
+  comfyui: &comfyui-version "yanwk/comfyui-boot:cu130-slim-20270101"
   comfyui-idle: &comfyui-idle-version "curlimages/curl:8.24.0"
   crawl4ai: &crawl4ai-version "unclecode/crawl4ai:0.9.7"
   # Upstream releases almost daily.
@@ -421,49 +423,40 @@ services:
     user: "${DOCKER_PUID}:${DOCKER_PGID}"
   comfyui:
     image: *comfyui-version
-    cap_add:
-      - AUDIT_WRITE
-      - CHOWN
-      - DAC_OVERRIDE
-      - FOWNER
-      - FSETID
-      - KILL
-      - MKNOD
-      - NET_BIND_SERVICE
-      - NET_RAW
-      - SETFCAP
-      - SETGID
-      - SETPCAP
-      - SETUID
-      - SYS_CHROOT
+    container_name: comfyui
+    hostname: comfyui
+    # The image's own start script copies ComfyUI into /root and turns on
+    # ComfyUI-Manager with security_level=weak (installs plugins from the web
+    # UI). Start ComfyUI directly instead: no Manager, no root, and everything
+    # it writes goes to /data.
+    working_dir: /default-comfyui-bundle/ComfyUI
+    entrypoint: ["python3.13", "main.py"]
+    command:
+      - --listen
+      - --port=8188
+      - --base-directory=/data
+      # The T4 is shared with Frigate, Whisper, Immich and Jellyfin. Measured
+      # lowest free VRAM during a 1536px render: 1 GB with this, 24 MB without
+      # (--reserve-vram has no such effect with dynamic VRAM).
+      - --vram-headroom=2
+    user: "${DOCKER_PUID}:${DOCKER_PGID}"
+    read_only: true
+    tmpfs:
+      - /tmp
     cap_drop:
       - ALL
-    # Note: ai-dock images must run as root for init (user creation, supervisord)
-    container_name: comfyui
+    security_opt:
+      - no-new-privileges:true
+    ipc: private
     shm_size: '4gb'
     environment:
-      # ComfyUI ships with no models. On first boot this provisioning script
-      # pulls the DreamShaper XL Turbo checkpoint into persistent /workspace
-      # storage; ai-dock symlinks it into ComfyUI's models/checkpoints dir.
-      # Idempotent (wget -nc).
-      PROVISIONING_SCRIPT: "https://raw.githubusercontent.com/Dinth/komodo_library/main/r720-omv/openwebui/comfyui-provisioning.sh"
-      # --listen binds all interfaces so OpenWebUI (and the host port) can reach
-      # the API. Default "smart" VRAM management lets ComfyUI release memory on
-      # the shared T4 (with Frigate); the comfyui-idle sidecar forces /free.
-      COMFYUI_ARGS: "--listen"
-      DIRECT_ADDRESS: "0.0.0.0"
-      WEB_ENABLE_AUTH: "false"
-      CF_QUICK_TUNNELS: "false"
-      SKIP_ACL: "true"
+      HOME: "/tmp"
       NVIDIA_DRIVER_CAPABILITIES: "compute,utility"
       # Pin ComfyUI to GPU 0 (Tesla T4), shared with Frigate. Rarely used and the
       # comfyui-idle sidecar /free's VRAM after 600s idle, so it stays out of the
       # way of Frigate. Ollama keeps the RTX 5000 (GPU 1) to itself.
       NVIDIA_VISIBLE_DEVICES: "GPU-993cb9a5-03ef-b0c5-0a88-db2d62ecd361"
-      PYTORCH_CUDA_ALLOC_CONF: "garbage_collection_threshold:0.9,max_split_size_mb:512"
       TZ: "${TZ}"
-    hostname: comfyui
-    ipc: private
     deploy:
       resources:
         limits:
@@ -483,13 +476,11 @@ services:
     # 4 threads = matches cpus limit.
     cpuset: "0,2,4,6"
     healthcheck:
-      # Generous start_period: first boot downloads the ~6.9 GB DreamShaper XL
-      # Turbo checkpoint before ComfyUI answers on 8188.
-      test: ["CMD-SHELL", "curl --fail http://localhost:8188/ || exit 1"]
+      test: ["CMD-SHELL", "curl --fail --silent --output /dev/null http://localhost:8188/ || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 5
-      start_period: 900s
+      start_period: 180s
     logging:
       driver: json-file
       options:
@@ -498,16 +489,22 @@ services:
     labels:
       autoheal: "true"
       wud.watch: "true"
-      wud.tag.include: '^v2-cuda-12\.1\.1-base-22\.04-v\d+\.\d+\.\d+$$'
+      # cu130-slim only, see x-versions.
+      wud.tag.include: '^cu130-slim-\d{8}$$'
+      wud.tag.transform: '^cu130-slim-(\d{8})$$ => $$1'
       wud.watch.digest: "false"
       wud.display.name: "ComfyUI"
       wud.display.icon: "sh:comfyui"
-      wud.link.changelog: "https://github.com/ai-dock/comfyui/releases"
+      wud.link.changelog: "https://github.com/Comfy-Org/ComfyUI/releases"
     networks:
       - openwebui
     # No published port: only OpenWebUI uses it, as http://comfyui:8188.
     volumes:
-      - /opt/docker/openwebui/comfyui_workspace:/workspace
+      # Models, output images and settings. The checkpoint the OpenWebUI workflow
+      # uses (6.9 GB, not downloaded automatically) is
+      # models/checkpoints/DreamShaperXL_Turbo_v2.safetensors from
+      # https://huggingface.co/Lykon/dreamshaper-xl-v2-turbo
+      - /opt/docker/openwebui/comfyui_data:/data
     restart: unless-stopped
   comfyui-idle:
     image: *comfyui-idle-version
