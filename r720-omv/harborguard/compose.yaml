@@ -162,7 +162,9 @@ services:
     deploy:
       resources:
         limits:
-          memory: 200m
+          # 200m was too little: saving a big scan's findings got Postgres
+          # OOM-killed (2026-12-27 01:21), which failed all 97 queued scans.
+          memory: 1g
         reservations:
           memory: 50m
     environment:
