@@ -5,7 +5,7 @@ x-versions:
   mariadb: &mariadb-version "mariadb:12.3.4"
   scraper: &scraper-version "jez500/seleniumbase-scrapper:v1.0.1"
   # Stay on the -baseline tags: the host CPU (Xeon E5-2630L v2) has no AVX2.
-  trawl: &trawl-version "ghcr.io/germondai/trawl:2.0.1-baseline"
+  trawl: &trawl-version "ghcr.io/germondai/trawl:2.1.0-baseline"
 
 x-logging: &default-logging
   driver: "json-file"
@@ -357,6 +357,13 @@ services:
       SESSION_CACHE_DRIVER: "memory"
       BROWSER_POOL_SIZE: "1"
       FLARESOLVERR_COOKIE_FALLBACK: "true"
+      # Close the browser after 15 minutes unused (it held about 1.5 GB while
+      # idle). PriceBuddy's named session keeps it open for up to an hour after
+      # the last check.
+      BROWSER_IDLE_TIMEOUT_MS: "900000"
+      # The next request relaunches the browser, which can be slow when the host
+      # is loaded; the default is 30 s. Stay below PriceBuddy's 120 s.
+      BROWSER_ACQUIRE_TIMEOUT_MS: "110000"
     healthcheck:
       test: ["CMD", "curl", "-sf", "--max-time", "5", "http://127.0.0.1:8191/health"]
       interval: 60s

@@ -2,7 +2,7 @@ x-versions:
   gluetun: &gluetun-version "qmcgaw/gluetun:v3.41.4"
   qbittorrent: &qbittorrent-version "lscr.io/linuxserver/qbittorrent:5.3.2"
   # Stay on the -baseline tags: the host CPU (Xeon E5-2630L v2) has no AVX2.
-  trawl: &trawl-version "ghcr.io/germondai/trawl:2.0.1-baseline"
+  trawl: &trawl-version "ghcr.io/germondai/trawl:2.1.0-baseline"
   prowlarr: &prowlarr-version "lscr.io/linuxserver/prowlarr:3.2.1"
   seerr: &seerr-version "ghcr.io/seerr-team/seerr:v3.5.2"
   suggestarr: &suggestarr-version "ghcr.io/giuseppe99barchetta/suggestarr:v3.10.0"
