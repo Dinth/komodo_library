@@ -1088,7 +1088,7 @@ description = """
 All at http://10.10.1.13:<port>
 Sonarr 8989 / Radarr 7878 / Lidarr 8686 / Prowlarr 9696 / Bazarr 6767
 qBittorrent 8008 / Iplayarr 4404 / Cleanuparr 11011 / slskd 5030 (Soulseek, behind Gluetun; Soularr feeds it Lidarr's missing albums)
-Except, via Traefik only: Seerr https://seerr.${DOMAIN_NAME} / SuggestArr https://suggestarr.${DOMAIN_NAME} (Authelia) / Sonobarr https://sonobarr.${DOMAIN_NAME} (Authelia)"""
+Except, via Traefik only: Seerr https://seerr.${DOMAIN_NAME} / SuggestArr https://suggestarr.${DOMAIN_NAME} (Authelia) / Sonobarr https://sonobarr.${DOMAIN_NAME} (Authelia, LAN only)"""
 tags = ["needs-improvement", "stacks"]
 [stack.config]
 server = "r720-omv"

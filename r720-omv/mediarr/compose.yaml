@@ -455,7 +455,7 @@ services:
       # rejects the browser's https:// Origin ("is not an accepted origin"),
       # leaving the client stuck on long-polling. Pin it to https.
       traefik.http.middlewares.sonobarr-wsproto.headers.customrequestheaders.X-Forwarded-Proto: "https"
-      traefik.http.routers.sonobarr.middlewares: "sonobarr-csp,sonobarr-wsproto,secHeaders@file,authelia-auth@docker"
+      traefik.http.routers.sonobarr.middlewares: "sonobarr-csp,sonobarr-wsproto,secHeaders@file,authelia-auth@docker,lan-only@file"
       traefik.http.services.sonobarr.loadbalancer.server.port: "5000"
       wud.watch: "true"
       # Tags are bare semver (no v prefix).
