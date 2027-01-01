@@ -309,6 +309,9 @@ services:
       # 30s (was 120s, 2026-12-08) so short CPU/memory spikes before an OOM
       # kill show up; prometheus.yml scrapes the job at the same interval.
       - --housekeeping_interval=30s
+      # The default of 1 adds a random 0-30s to every interval, so counters
+      # really updated about every 48s.
+      - --jitter_factor=0
       - --docker_only=true
       - --disable_metrics=percpu,hugetlb,referenced_memory,cpu_topology,resctrl,udp,advtcp
       - --store_container_labels=false
@@ -320,10 +323,16 @@ services:
       - FOWNER
       - SETGID
       - SETUID
+      # Reading /dev/kmsg (host has kernel.dmesg_restrict=1).
+      - SYSLOG
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+    # Kernel log, for container_oom_events_total (ContainerOOMKilled alert).
+    # Without it cAdvisor turns OOM detection off and the metric stays 0.
+    devices:
+      - /dev/kmsg:/dev/kmsg:r
     environment:
       TZ: "${TZ}"
     hostname: cadvisor
