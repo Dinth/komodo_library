@@ -2,7 +2,7 @@ x-versions:
   grafana: &grafana-version "grafana/grafana:13.4.1"
   prometheus: &prometheus-version "prom/prometheus:v3.17.0"
   node-exporter: &node-exporter-version "prom/node-exporter:v1.13.1"
-  cadvisor: &cadvisor-version "gcr.io/cadvisor/cadvisor:v0.55.1"
+  cadvisor: &cadvisor-version "ghcr.io/google/cadvisor:v0.62.0"
   # 4.9.0 renamed metrics to DCGM 4.7 names (+unit changes); 4.10.0 renamed PCIE_{RX,TX}_BYTES -> *_PER_SECOND;
   # dashboards/alert use "new or old" queries
   dcgm-exporter: &dcgm-exporter-version "nvidia/dcgm-exporter:4.8.0-4.10.0-distroless"
@@ -350,7 +350,7 @@ services:
       wud.tag.include: '^v\d+\.\d+\.\d+$$'
       wud.display.name: "cAdvisor"
       wud.display.icon: "si:docker"
-      wud.link.changelog: 'https://github.com/google/cadvisor/releases/tag/$${major}.$${minor}.$${patch}'
+      wud.link.changelog: 'https://github.com/google/cadvisor/releases/tag/v$${major}.$${minor}.$${patch}'
     logging:
       driver: "json-file"
       options:
