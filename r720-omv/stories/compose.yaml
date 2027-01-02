@@ -1,5 +1,6 @@
-# Private, searchable library of web stories. Open WebUI queries it over
-# Meilisearch's MCP endpoint, http://stories-meilisearch:7700/mcp.
+# Private, searchable library of fan fiction. Open WebUI queries it over
+# Meilisearch's MCP endpoint, http://stories-meilisearch:7700/mcp. The fetcher
+# fills it: a nightly xyOps job calls POST http://stories-fetcher:8080/run.
 #
 # - Separate from karakeep's Meilisearch, so upgrades and large imports in one
 #   don't affect the other.
@@ -72,7 +73,69 @@ services:
       wud.tag.include: '^v\d+\.\d+\.\d+$$'
       wud.link.changelog: "https://github.com/meilisearch/meilisearch/releases/tag/v$${major}.$${minor}.$${patch}"
 
+  # Downloads new stories, describes them with Ollama and adds them to the
+  # index. Its code is not in this repo: it is mounted from the server, so a
+  # change there only needs a restart.
+  stories-fetcher:
+    build:
+      dockerfile_inline: |
+        FROM python:3.13-slim
+        RUN pip install --no-cache-dir FanFicFare==4.63.0
+    # Only rebuilt when this tag is missing on the server, so change it together
+    # with the version above.
+    image: stories-fetcher:fanficfare-4.63.0
+    pull_policy: never
+    container_name: stories-fetcher
+    command: ["python", "-u", "/app/fetcher.py"]
+    hostname: stories-fetcher
+    init: true
+    ipc: private
+    restart: unless-stopped
+    user: "${DOCKER_PUID}:${DOCKER_PGID}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512M
+    depends_on:
+      stories-meilisearch:
+        condition: service_healthy
+    environment:
+      TZ: "${TZ}"
+      MEILI_MASTER_KEY: "${STORIES_MEILI_MASTER_KEY}"
+      PYTHONDONTWRITEBYTECODE: "1"
+      # A run stops taking new stories after this long.
+      MAX_HOURS: "5"
+    healthcheck:
+      # No curl in python:3.13-slim. urllib raises on any 4xx/5xx.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    # Internal only: no Traefik, no published ports.
+    networks:
+      # Ollama and Meilisearch.
+      - openwebui
+      # xyOps calls the fetcher over this one.
+      - stories
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /opt/docker/stories/fetcher/app:/app:ro
+      - /opt/docker/stories/fetcher/data:/data
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    logging: *default-logging
+    labels:
+      autoheal: "true"
+      # Local image, no registry to check.
+      wud.watch: "false"
+
 networks:
   # Created by the openwebui stack.
   openwebui:
     external: true
+  # Created here; the xyops stack joins it as external.
+  stories:
+    name: stories

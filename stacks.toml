@@ -1691,7 +1691,7 @@ APPRISE_ADMIN_PASSWORD=[[APPRISE_ADMIN_PASSWORD]]
 [[stack]]
 name = "stories"
 description = """
-Searchable library of web stories: Meilisearch, queried from Open WebUI.
+Searchable library of fan fiction: Meilisearch, queried from Open WebUI, plus a nightly fetcher.
 MCP: internal only, http://stories-meilisearch:7700/mcp on the openwebui network"""
 tags = ["stacks"]
 [stack.config]

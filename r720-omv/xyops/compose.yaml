@@ -177,6 +177,8 @@ services:
       # The eight bank importer events call
       # http://fireflyiii_*_dataimporter:8080, which is only reachable here.
       - fireflyiii
+      # For the nightly stories job; created by the stories stack, deploy it first.
+      - stories
       # Traefik reaches the UI over this network, not the shared `traefik`
       # one, on purpose: xyOps believes the Remote-* login headers of any
       # peer on the subnet listed in conf/sso.json, and on the shared network
@@ -221,6 +223,8 @@ networks:
   pricebuddy:
     external: true
   fireflyiii:
+    external: true
+  stories:
     external: true
   traefik-internal:
     external: true
