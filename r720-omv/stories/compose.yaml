@@ -106,7 +106,7 @@ services:
       MEILI_MASTER_KEY: "${STORIES_MEILI_MASTER_KEY}"
       PYTHONDONTWRITEBYTECODE: "1"
       # A run stops taking new stories after this long.
-      MAX_HOURS: "5"
+      MAX_HOURS: "11"
     healthcheck:
       # No curl in python:3.13-slim. urllib raises on any 4xx/5xx.
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5)"]
