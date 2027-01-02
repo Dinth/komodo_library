@@ -500,10 +500,16 @@ services:
       - openwebui
     # No published port: only OpenWebUI uses it, as http://comfyui:8188.
     volumes:
-      # Models, output images and settings. The checkpoint the OpenWebUI workflow
-      # uses (6.9 GB, not downloaded automatically) is
-      # models/checkpoints/DreamShaperXL_Turbo_v2.safetensors from
-      # https://huggingface.co/Lykon/dreamshaper-xl-v2-turbo
+      # Models, output images and settings. The models (34 GB) are not downloaded
+      # automatically; they come from these huggingface.co repos:
+      #   checkpoints/       Kandoo/Juggernaut-XL-Ragnarok, kkkkk26/lustify_v9,
+      #                      fancyfeast/bigaspv2-5
+      #   diffusion_models/  Comfy-Org/Chroma1-HD (fp8mixed)
+      #   text_encoders/     comfyanonymous/flux_text_encoders (t5xxl_fp8_e4m3fn_scaled)
+      #   vae/               Comfy-Org/Z-Image-Turbo (ae.safetensors)
+      # Each model is its own image connection in OpenWebUI, with its workflow
+      # from comfyui-workflows/. Nodes: prompt 6, model 4 (Chroma: unet_name),
+      # width and height 5, steps and seed 3.
       - /opt/docker/openwebui/comfyui_data:/data
     restart: unless-stopped
   comfyui-idle:
