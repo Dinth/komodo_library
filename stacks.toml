@@ -1689,6 +1689,26 @@ APPRISE_ADMIN_PASSWORD=[[APPRISE_ADMIN_PASSWORD]]
 ##
 
 [[stack]]
+name = "stories"
+description = """
+Searchable library of web stories: Meilisearch, queried from Open WebUI.
+MCP: internal only, http://stories-meilisearch:7700/mcp on the openwebui network"""
+tags = ["stacks"]
+[stack.config]
+server = "r720-omv"
+git_account = "michal@gawronskikot.com"
+repo = "Dinth/komodo_library"
+run_directory = "r720-omv/stories"
+environment = """
+STORIES_MEILI_MASTER_KEY=[[STORIES_MEILI_MASTER_KEY]]
+DOCKER_PUID=[[DOCKER_PUID]]
+DOCKER_PGID=[[DOCKER_PGID]]
+TZ=[[TZ]]
+"""
+
+##
+
+[[stack]]
 name = "tandoor"
 description = """
 Recipe manager & meal planner + MCP.

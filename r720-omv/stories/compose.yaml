@@ -1,0 +1,78 @@
+# Private, searchable library of web stories. Open WebUI queries it over
+# Meilisearch's MCP endpoint, http://stories-meilisearch:7700/mcp.
+#
+# - Separate from karakeep's Meilisearch, so upgrades and large imports in one
+#   don't affect the other.
+# - The openwebui stack must be up first: it creates the network used here.
+# - The MCP endpoint (experimental), the index, its settings and the read-only
+#   key are set once, by setup.sh in this folder:
+#     docker exec -i stories-meilisearch sh -s < setup.sh
+# - Importers must send ready-made embeddings with each document. Otherwise
+#   Meilisearch makes them itself, with up to 40 requests at once to the shared
+#   Ollama.
+
+x-versions:
+  meilisearch: &meilisearch-version "getmeili/meilisearch:v1.60.2"
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  stories-meilisearch:
+    image: *meilisearch-version
+    container_name: stories-meilisearch
+    hostname: stories-meilisearch
+    ipc: private
+    restart: unless-stopped
+    user: "${DOCKER_PUID}:${DOCKER_PGID}"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 2G
+    environment:
+      TZ: "${TZ}"
+      MEILI_MASTER_KEY: "${STORIES_MEILI_MASTER_KEY}"
+      # Refuses to start if the master key is empty or under 16 bytes, and turns
+      # off the built-in web UI.
+      MEILI_ENV: "production"
+      MEILI_NO_ANALYTICS: "true"
+      # Without this, Meilisearch refuses to start after any version change,
+      # patch releases included. The migration is one-way. If it fails, delete
+      # the data and rebuild the index from the story files.
+      MEILI_UPGRADE_DB: "true"
+      # The default is a share of the host's RAM, not of mem_limit.
+      MEILI_MAX_INDEXING_MEMORY: "1Gb"
+      MEILI_MAX_INDEXING_THREADS: "4"
+      # Meilisearch blocks requests to private addresses by default, which would
+      # include Ollama (http://ollama:11434, used to embed search queries).
+      # These are Docker's default address pools; the 10.10.x LAN stays blocked.
+      MEILI_EXPERIMENTAL_ALLOWED_IP_NETWORKS: "172.16.0.0/12,192.168.0.0/16"
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail http://127.0.0.1:7700/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    # Internal only: no Traefik, no published ports.
+    networks:
+      - openwebui
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /opt/docker/stories/meilisearch/data:/meili_data
+    logging: *default-logging
+    labels:
+      autoheal: "true"
+      wud.watch: "true"
+      wud.display.name: "Stories - Meilisearch"
+      wud.display.icon: "sh:meilisearch"
+      wud.tag.include: '^v\d+\.\d+\.\d+$$'
+      wud.link.changelog: "https://github.com/meilisearch/meilisearch/releases/tag/v$${major}.$${minor}.$${patch}"
+
+networks:
+  # Created by the openwebui stack.
+  openwebui:
+    external: true
