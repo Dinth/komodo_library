@@ -46,11 +46,15 @@ fi
 echo "3/5 settings"
 # "text" (the full story) is searchable but never returned: a few full stories
 # would overflow the chat model's context.
+# searchCutoffMs: a search may take 1.5 s by default, the wait for Ollama
+# included. Loading the embedding model takes longer, and giving up cancels the
+# load, so every retry would fail too.
 wait_task "$(api PATCH /indexes/stories/settings '{
   "searchableAttributes": ["title","summary","tags","main_character","setting","author","text"],
   "displayedAttributes": ["id","title","author","summary","tags","main_character","setting","language","source","url","bytes","words","published"],
   "filterableAttributes": ["bytes","words","tags","author","language","source","published"],
   "sortableAttributes": ["bytes","words","published","title"],
+  "searchCutoffMs": 90000,
   "embedders": {"ollama": {
     "source": "ollama",
     "url": "'"$OLLAMA_URL"'",
@@ -76,7 +80,11 @@ if ! key=$(api GET "/keys/$KEY_UID" 2>/dev/null); then
 fi
 
 echo "5/5 test search through Ollama"
-api POST /indexes/stories/search \
-  '{"q":"test","limit":1,"hybrid":{"embedder":"ollama","semanticRatio":1}}' >/dev/null
+echo "    (can take a minute if Ollama has to load the model first)"
+if ! result=$(api POST /indexes/stories/search \
+  '{"q":"test","limit":1,"hybrid":{"embedder":"ollama","semanticRatio":1}}'); then
+  echo "Test search failed: $result" >&2
+  exit 1
+fi
 
 printf 'Key: %s\n' "$(printf '%s' "$key" | sed -n 's/.*"key":"\([^"]*\)".*/\1/p')"
