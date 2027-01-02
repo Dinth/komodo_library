@@ -334,7 +334,26 @@ services:
       traefik.http.routers.suggestarr.tls.certresolver: "letsencrypt"
       traefik.http.routers.suggestarr.tls.domains[0].main: "${DOMAIN_NAME}"
       traefik.http.routers.suggestarr.tls.domains[0].sans: "*.${DOMAIN_NAME}"
-      traefik.http.routers.suggestarr.middlewares: "secHeaders@file,authelia-auth@docker"
+      # secHeaders' baseline CSP plus what SuggestArr's page loads from outside:
+      # Font Awesome (cdnjs.cloudflare.com; without it no icon shows), its text
+      # font (Google Fonts) and the YouTube trailer iframe. Listed before
+      # secHeaders@file because the first middleware wins on response headers;
+      # keep the baseline in sync with traefik_dynamic.yml.
+      traefik.http.middlewares.suggestarr-csp.headers.customresponseheaders.Content-Security-Policy: >-
+        default-src 'self' blob: data:;
+        script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:;
+        style-src 'self' 'unsafe-inline' blob: data: https://cdnjs.cloudflare.com https://fonts.googleapis.com;
+        img-src 'self' blob: data: https:;
+        font-src 'self' blob: data: https://cdnjs.cloudflare.com https://fonts.gstatic.com;
+        object-src 'none';
+        frame-ancestors 'self';
+        connect-src 'self' https: wss: blob:;
+        form-action 'self';
+        media-src 'self' blob: data:;
+        worker-src 'self' blob: data:;
+        child-src 'self' blob: data:;
+        frame-src 'self' blob: data: https://www.youtube-nocookie.com
+      traefik.http.routers.suggestarr.middlewares: "suggestarr-csp,secHeaders@file,authelia-auth@docker"
       traefik.http.services.suggestarr.loadbalancer.server.port: "5000"
       wud.watch: "true"
       # Releases also ship -linux-amd64/-arm64 tags; match only the plain one.
