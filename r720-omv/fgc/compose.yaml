@@ -2,7 +2,11 @@ x-versions:
   # Python remaster (nodriver + stealth CDP) — replaces feldorn/free-games-claimer
   # (Playwright), which was getting captcha-walled at Epic checkout. Public ghcr
   # image, so this stays pull-based (WUD-watchable); `build:` fallback not needed.
-  fgc: &fgc-version "ghcr.io/p-adamiec/free-games-claimer-remaster:v1.18"
+  # v1.20d is upstream's development build (pre-release, 2026-12-15), used
+  # because v1.18's IndieGala sign-in scrolls the captcha away while it is being
+  # solved and its scripted LOGIN click gets refused. Go back to a plain vX.Y
+  # tag once a stable release >= 1.20 exists.
+  fgc: &fgc-version "ghcr.io/p-adamiec/free-games-claimer-remaster:v1.20d"
 
 x-logging: &default-logging
   driver: "json-file"
@@ -91,8 +95,9 @@ services:
       # fanatical's Steam keys are activated on the Steam account at the end
       # of the run because steam is in STORES (v1.11; upstream: not yet tested
       # end to end).
-      # indiegala has no 2FA support; its login captcha is ticked over VNC,
-      # ~every 14 days and only when a giveaway exists.
+      # indiegala has no 2FA support; its login captcha is ticked over VNC
+      # about every 14 days, also without a giveaway, since v1.20 spins its
+      # daily wheel of fortune (no switch to turn that off).
       # legacy (v1.13) redeems Prime's Legacy Games codes, which expire within
       # days; it only runs with LG_EMAIL/LG_PASSWORD set.
       # alienware is notify-only: no sign-in and no claim (keys cost ARP
@@ -166,8 +171,13 @@ services:
       # Itch.io download-only giveaways have nothing to claim; keep them out
       # of the summary.
       NOTIFY_DOWNLOAD_ONLY: "0"
+      # The same failure is reported at most once in this many hours (v1.20+);
+      # captcha and sign-in requests are always sent.
+      NOTIFY_REPEATED_FAILS_HOURS: "24"
       # --- Behaviour ---
-      DEBUG: "0" # no more Playwright-Inspector hang on failure
+      # Since v1.19 failure and captcha screenshots (data/screenshots, kept 90
+      # days) are only saved with DEBUG on; it also makes the log verbose.
+      DEBUG: "1"
       DRYRUN: "0"
     labels:
       autoheal: "true"
