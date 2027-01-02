@@ -8,7 +8,7 @@ x-versions:
   # 0.101 changed the image: s6-overlay as user 1000 instead of a root
   # entrypoint, so SIGNAL_CLI_UID/GID are gone - see user/tmpfs below.
   signal-rest-api: &signal-rest-api-version "bbernhard/signal-cli-rest-api:0.102"
-  apprise: &apprise-version "caronc/apprise:2.4.0"
+  apprise: &apprise-version "caronc/apprise:2.5.0"
 
 x-logging: &default-logging
   driver: "json-file"
