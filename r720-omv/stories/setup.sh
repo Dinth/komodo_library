@@ -50,8 +50,8 @@ echo "3/5 settings"
 # included. Loading the embedding model takes longer, and giving up cancels the
 # load, so every retry would fail too.
 wait_task "$(api PATCH /indexes/stories/settings '{
-  "searchableAttributes": ["title","summary","tags","main_character","setting","author","text"],
-  "displayedAttributes": ["id","title","author","summary","tags","main_character","setting","language","source","url","bytes","words","published"],
+  "searchableAttributes": ["title","summary","scenes","tags","main_character","setting","author","text"],
+  "displayedAttributes": ["id","title","author","summary","scenes","tags","main_character","setting","language","source","url","bytes","words","published"],
   "filterableAttributes": ["bytes","words","tags","author","language","source","published"],
   "sortableAttributes": ["bytes","words","published","title"],
   "searchCutoffMs": 90000,
